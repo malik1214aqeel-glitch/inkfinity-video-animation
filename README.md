@@ -96,11 +96,48 @@ Rules:
 - If round 1 fails the success criteria badly, I fix data before burning round 2 hours.
 - Every round trains the same single conversion. No round may add a style, mode, or general capability; off-style dataset clips are rejected before training, and every caption carries `inkfinity_anim` plus the same style descriptors.
 
+## Verified Kaggle Smoke — 2026-12-28
+
+Notebook: https://www.kaggle.com/code/malik0963/inkfinity-video-animation
+GPU T4 x2, 15360 MiB each; quota initially 30h; session ~32 min, then
+stopped; login preserved (never log out). Clone/install OK. Quick Save
+version: "Inkfinity AniConvert smoke".
+
+Result: FastWan smoke succeeded in **206.8s** —
+`/kaggle/working/output/pretrained_smoke.mp4`, **150264 bytes, 448x832,
+49 frames, 16fps, 3.0625s**.
+
+Three fixes proven on Kaggle and now baked into
+`scripts/pretrained_smoke.py`, the notebook, and `kaggle/kaggle_train.py`:
+
+1. `huggingface-cli` is deprecated — use
+   `huggingface_hub.snapshot_download`.
+2. FastWan weights are **29.2GB**, exceeding the **21.0GB**
+   `/kaggle/working` — download weights to ephemeral `/tmp/models`;
+   keep only outputs and checkpoint metadata in `/kaggle/working`.
+3. `pipe.to("cuda")` CUDA-OOMs on T4 — use
+   `enable_model_cpu_offload()` plus VAE tiling/slicing.
+
+This proves pipeline/GPU fit only, not style quality. The one-style
+specialization rule is unchanged: one job, trained multiple times.
+
+### Next steps
+
+1. **Visual scoring of smoke frames** against `STYLE_TARGET.md`
+   (painterly stop-motion family, palette, character consistency,
+   flicker/morphing). No style claim until frames are inspected.
+2. **VACE conversion smoke** with one lawful own/licensed source clip
+   (33–49 frames): proves the actual video-to-animation product path
+   with depth/pose/reference control.
+3. **Dataset round 1:** lawful paired clips (20–50 smoke, then
+   300–800 prototype), `inkfinity_anim` captions, validator `--strict`,
+   then LoRA round 1 within the 30 GPU hours.
+
 ## Kaggle T4 x2 Constraints
 
 - 2x T4, 16 GB VRAM each. Train on one GPU first; use the second for data prep/evaluation or data-parallel only if the trainer proves stable.
 - ~30 GPU hours/week quota, 12-hour max session. A session that dies without a checkpoint wastes quota.
-- ~29 GB RAM, ~20 GB saved working space. Model weights, dataset, and checkpoints must be budgeted. Keep only the best 2–3 checkpoints.
+- ~29 GB RAM, 21.0 GB `/kaggle/working`. FastWan weights alone are 29.2GB, so weights go to ephemeral `/tmp/models` via `snapshot_download` and are re-downloaded per session; only outputs/checkpoint metadata persist. Keep only the best 2–3 checkpoints.
 - T4 has no bf16 tensor-core advantage like newer cards; expect fp16/fp8 paths and slower steps. Low resolution and short clips first: 416x240 / 480p-class, 33–81 frames.
 - Internet on Kaggle must be enabled for downloads, and downloads happen only when the run flag explicitly allows them.
 
@@ -131,7 +168,7 @@ Stretch goal: 15-second chunk with scene-consistent style and a clean stitch.
 
 GitHub is connected to Kaggle. Code lives in GitHub; GPU work happens in Kaggle; weights, datasets, and checkpoints never go in git.
 
-- Repo (to be created): `inkfinity-video-animation` under `malik1214aqeel-glitch`.
+- Repo: `inkfinity-video-animation` under `malik1214aqeel-glitch` (created, pushed).
   In the notebook this is the `REPO_URL` variable — set it once after repo creation:
   `https://github.com/malik1214aqeel-glitch/inkfinity-video-animation.git`
 - Push only the text files listed in `GITHUB_PUSH_MANIFEST.md`.
@@ -141,13 +178,19 @@ GitHub is connected to Kaggle. Code lives in GitHub; GPU work happens in Kaggle;
 
 ## Exact Next Run Steps
 
-1. Create GitHub repo `inkfinity-video-animation`, push files in `GITHUB_PUSH_MANIFEST.md`, set `REPO_URL` in the notebook.
-2. Kaggle smoke: run `kaggle/inkfinity_video_animation.ipynb` stages in order; FastWan smoke first, then VACE conversion smoke on one own/licensed clip. Score both against `STYLE_TARGET.md`.
-3. Build the first paired dataset following `DATASET_PLAN.md` (FastWan teacher clips); validate it:
+Done: GitHub repo created/pushed; FastWan Kaggle smoke verified
+2026-12-28 (see above).
+
+1. Score the smoke frames visually against `STYLE_TARGET.md`.
+2. VACE conversion smoke on one own/licensed clip, 33–49 frames,
+   weights to `/tmp/models`, CPU offload + VAE tiling/slicing.
+3. Build the first paired dataset following `DATASET_PLAN.md` (FastWan
+   teacher clips); validate it:
    `python3 scripts/validate_dataset.py --dataset /path/to/dataset --manifest manifest.json`
 4. Generate captions from the template:
    `python3 scripts/make_captions.py --dataset /path/to/dataset --style-file STYLE_TARGET.md`
-5. Train style LoRA round 1 via `kaggle/kaggle_train.py` safeguards; confirm checkpoint save + resume on a tiny subset first.
+5. Train style LoRA round 1 via `kaggle/kaggle_train.py` safeguards;
+   confirm checkpoint save + resume on a tiny subset first.
 6. Evaluate with `scripts/eval_report.py`, then decide round 2 from failures.
 
 ## Package Contents

@@ -72,23 +72,40 @@ Do not train:
 - No full fine-tune of VACE in round 1; LoRA first, measure, then decide.
 - No training on the reference reel or any creator's content.
 
-## Kaggle Fit
+## Kaggle Fit — Verified 2026-12-28
 
-- T4 x2, 16GB VRAM each; run inference/training on one GPU first.
-- ~30 GPU hours/week, 12h max session, ~29GB RAM, ~20GB saved working space.
-- Download each base once, reuse across sessions; keep best 2–3 checkpoints.
-- Smoke first: `scripts/pretrained_smoke.py` (dry-run default, `--run` on
-  Kaggle only) or `kaggle/inkfinity_video_animation.ipynb`.
+Notebook https://www.kaggle.com/code/malik0963/inkfinity-video-animation,
+GPU T4 x2 15360 MiB each, quota initially 30h, session ~32 min then
+stopped, login preserved. Clone/install OK. Quick Save version
+"Inkfinity AniConvert smoke". FastWan smoke: **206.8s**,
+`/kaggle/working/output/pretrained_smoke.mp4`, 150264 bytes, 448x832,
+49 frames, 16fps, 3.0625s.
+
+Proven fixes (now in smoke script, notebook, training runner):
+
+1. `huggingface-cli` deprecated → `huggingface_hub.snapshot_download`.
+2. FastWan weights 29.2GB exceed 21.0GB `/kaggle/working` → weights to
+   ephemeral `/tmp/models`; outputs/checkpoint metadata in
+   `/kaggle/working`; re-download weights each session.
+3. `pipe.to("cuda")` CUDA-OOM → `enable_model_cpu_offload()` + VAE
+   tiling/slicing.
+
+- ~30 GPU hours/week, 12h max session, ~29GB RAM.
+- Keep best 2–3 checkpoints in `/kaggle/working`.
+- Smoke: `scripts/pretrained_smoke.py` (dry-run default, `--run` Kaggle
+  only, `--download-dir /tmp/models`) or the Kaggle notebook.
 
 ## Smoke Order on Kaggle
 
-1. FastWan text-to-video smoke: 49 frames, 448x832, style prompt. Proves
-   download, VRAM fit, generation speed, MP4 export.
+1. ~~FastWan text-to-video smoke~~ DONE 2026-12-28: 49 frames, 448x832,
+   206.8s, 150264 bytes. Next: visual scoring of its frames against
+   `STYLE_TARGET.md` before any style claim.
 2. VACE conversion smoke: one short own/licensed source clip, 33–49 frames,
    480p-class, style prompt + control. Proves the actual product path.
 3. Optional Softbox LoRA load test only if LoRA plumbing needs proving before
    my own LoRA exists. Never ship Softbox style as the product style.
-4. Only then: teacher dataset generation, then LoRA training round 1,
+4. Only then: dataset round 1 (teacher pairs, lawful, validated), LoRA
+   training round 1,
    evaluation on unseen clips, dataset fixes, and round 2 — same single
    style every round.
 

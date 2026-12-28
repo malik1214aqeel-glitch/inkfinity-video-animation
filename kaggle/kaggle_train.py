@@ -31,7 +31,10 @@ SMOKE_TEST = True         # tiny subset first; never skip this
 
 WORKING = Path("/kaggle/working")
 DATASET_DIR = WORKING / "dataset" / "train"
-MODEL_DIR = WORKING / "models" / "Wan2.1-T2V-1.3B"
+# Weights are ephemeral: FastWan alone is 29.2GB, exceeding the 21.0GB
+# /kaggle/working (verified 2026-12-28 smoke). Download to /tmp/models
+# each session; only outputs/checkpoints/metadata persist in WORKING.
+MODEL_DIR = Path("/tmp/models/Wan2.1-T2V-1.3B")
 OUTPUT_DIR = WORKING / "output" / "inkfinity_anim_lora"
 CONFIG_PATH = WORKING / "configs" / "wan_lora_config.toml"
 TRAINER_DIR = WORKING / "diffusion-pipe"
@@ -47,7 +50,12 @@ QUOTA-SAVING RULES (30 GPU hours total, ~12h max session):
 4. One variable per run: dataset, rank, lr, or steps - never all at once.
 5. Log GPU hours per run in the eval report. Reserve 3h for failures.
 6. Stop the session when training ends; idle GPU still burns quota.
-7. Download weights once, reuse across sessions via Kaggle dataset/output.
+7. Weights go to ephemeral /tmp/models (29.2GB FastWan exceeds 21.0GB
+   /kaggle/working); re-download per session with
+   huggingface_hub.snapshot_download (huggingface-cli is deprecated).
+   Keep outputs/checkpoints/metadata in /kaggle/working. For inference,
+   pipe.to("cuda") OOMs on T4: use enable_model_cpu_offload() + VAE
+   tiling/slicing (see scripts/pretrained_smoke.py).
 """
 
 
@@ -103,10 +111,12 @@ def download_stage() -> None:
     run([sys.executable, "-m", "pip", "install", "-q",
          "-r", str(TRAINER_DIR / "requirements.txt")])
     run([sys.executable, "-m", "pip", "install", "-q", "huggingface_hub"])
-    if not MODEL_DIR.exists():
-        run(["huggingface-cli", "download", WAN_HF_REPO,
-             "--local-dir", str(MODEL_DIR)])
-    print("Download stage complete. Weights are reused; do not re-download.")
+    # huggingface-cli is deprecated; snapshot_download to /tmp/models.
+    from huggingface_hub import snapshot_download
+    MODEL_DIR.mkdir(parents=True, exist_ok=True)
+    snapshot_download(repo_id=WAN_HF_REPO, local_dir=str(MODEL_DIR))
+    print(f"Download stage complete: {MODEL_DIR} (ephemeral /tmp; "
+          "re-download next session, outputs persist in /kaggle/working).")
 
 
 def latest_checkpoint() -> Path | None:

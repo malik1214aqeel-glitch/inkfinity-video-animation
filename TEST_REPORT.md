@@ -102,3 +102,34 @@ to Kaggle. Package updated; still no weights downloaded, no GPU used locally.
 ### Still requires Kaggle
 - FastWan/VACE weight download, VRAM fit, real smoke generation/conversion,
   seconds-per-clip measurement, LoRA training, checkpoint/resume.
+
+## Update 2026-12-28 — Verified Kaggle FastWan Smoke
+
+Notebook https://www.kaggle.com/code/malik0963/inkfinity-video-animation
+GPU T4 x2, 15360 MiB each; quota initially 30h; session ~32 min, stopped;
+login preserved. Clone/install OK. Quick Save version
+"Inkfinity AniConvert smoke".
+
+- Result: 206.8s generation, `/kaggle/working/output/pretrained_smoke.mp4`,
+  150264 bytes, 448x832, 49 frames, 16fps, 3.0625s.
+- Fix 1: `huggingface-cli` deprecated → `huggingface_hub.snapshot_download`
+  (smoke script, notebook download cell, `kaggle_train.py`).
+- Fix 2: FastWan 29.2GB exceeds 21.0GB `/kaggle/working` → weights to
+  ephemeral `/tmp/models` (`--download-dir`, notebook `MODELS_DIR`,
+  trainer `MODEL_DIR`); outputs/checkpoint metadata in `/kaggle/working`.
+- Fix 3: `pipe.to("cuda")` CUDA-OOM → `enable_model_cpu_offload()` + VAE
+  tiling/slicing in `scripts/pretrained_smoke.py` (both FastWan and VACE).
+- One-style specialization rule unchanged. Pipeline proof only; style
+  quality not yet scored.
+
+### Next steps
+1. Visual scoring of smoke frames vs `STYLE_TARGET.md`.
+2. VACE conversion smoke with lawful own/licensed source clip.
+3. Dataset round 1, validation `--strict`, then LoRA round 1.
+
+### Local re-check after patch — PASS
+- `pretrained_smoke.py --help` shows `--download-dir` (default `/tmp/models`).
+- Dry-run fastwan 49f and vace 33f print snapshot_download -> /tmp/models
+  and CPU-offload/VAE-tiling plan; nothing downloaded.
+- All Python compiles; notebook JSON valid (8 cells, code cells compile);
+  TOML configs parse; push manifest 23 files, none missing.

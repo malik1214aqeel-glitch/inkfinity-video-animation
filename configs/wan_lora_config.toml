@@ -37,7 +37,8 @@ compile = false
 [model]
 type = "wan"
 # ADJUST: local path to Wan2.1-T2V-1.3B weights downloaded on Kaggle.
-ckpt_path = "/kaggle/working/models/Wan2.1-T2V-1.3B"
+# Weights ephemeral (29.2GB > 21.0GB /kaggle/working; verified 2026-12-28)
+ckpt_path = "/tmp/models/Wan2.1-T2V-1.3B"
 dtype = "bfloat16"
 # fp8 transformer for T4 memory headroom.
 transformer_dtype = "float8"
