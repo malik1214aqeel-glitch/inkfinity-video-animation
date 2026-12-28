@@ -127,3 +127,27 @@ soft shadows, shallow depth of field, consistent character identity
 A generated clip matches the target style only if a viewer who knows the reference style recognizes the same rendering family, while the character, scene, and story are clearly original. It must also beat the reference on consistency: same face, same clothes, same object size, no melted crowd faces, no broken hands.
 
 This acceptance check is the whole product test: one input video, this one style out. There is no second style to fall back on, so repeated training rounds (train → eval on unseen clips → fix dataset → train again) continue until this check passes reliably.
+
+## Baseline Score — Committed FastWan Smoke, 2026-12-28
+
+Version 4 "Inkfinity AniConvert smoke committed" (377.2s, Output 55
+files incl. start/middle/end frames + mp4, 448x832 49f 3.0625s; quota
+roughly 41–42 min/30h used after the heartbeat fix for the Version 3
+commit `CellTimeoutError`) scored **6/10** against this sheet:
+
+- Pass: clay-puppet miniature diorama, sculpted tree/stone wall/
+  grass/path, huge dark glossy eyes, mustard/orange scarf, olive robe,
+  no hard outlines, consistent identity/scale, slight movement, no
+  obvious morph/flicker in 3 frames.
+- Fail: bright saturated green + clear blue sky (target: muted
+  moss/fog-grey), no overcast fog, smooth polished 3D clay (target:
+  matte gouache), chibi round head (target: elongated proportions).
+
+Correction descriptors now mandatory in teacher/training prompts:
+heavily muted desaturated palette, grey-white overcast sky, thick
+atmospheric fog, rough matte gouache with dry brushstrokes/pigment
+grain, tall lanky elongated proportions with long thin limbs. Negative
+prompt must name: bright saturated colors, vivid green grass, clear
+blue sky, sunny daylight, smooth polished 3D clay, glossy plastic,
+chibi, round head, short stubby body. Implemented in
+`scripts/generate_teacher_dataset.py`.

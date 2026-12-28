@@ -121,17 +121,47 @@ Three fixes proven on Kaggle and now baked into
 This proves pipeline/GPU fit only, not style quality. The one-style
 specialization rule is unchanged: one job, trained multiple times.
 
+### Committed rerun + visual score 6/10 — 2026-12-28
+
+Quick Save had saved notebook text only, not the mp4, so the smoke was
+rerun as a committed version. Version 3 commit failed with
+`CellTimeoutError` (Kaggle IOPub silent >4s during the silent weight
+download); heartbeat print+flush every 2s in install/download/smoke
+cells fixed it. Version 4, "Inkfinity AniConvert smoke committed",
+succeeded in **377.2s**; committed Output has **55 files** including
+`frame_start/middle/end.jpg` and `pretrained_smoke.mp4`
+(448x832, 49 frames, 3.0625s). Quota: 00:32/30h before the rerun, the
+two commits added ~9.5 min, total roughly **41–42 min of 30h used**.
+
+Visual score vs `STYLE_TARGET.md`: **6/10**.
+
+- Right: small clay-puppet character centered in a vertical miniature
+  diorama; sculpted tree, stone wall, grass and path; huge dark glossy
+  eyes; mustard/orange scarf; olive robe; no hard outlines; consistent
+  identity and object scale; slight movement; no obvious morphing or
+  flicker across the 3 sampled frames.
+- Wrong: bright saturated green and clear blue sky instead of muted
+  moss/fog-grey; no overcast fog; smooth polished 3D clay instead of
+  matte gouache; chibi round head instead of elongated proportions.
+
+Training must fix exactly those four gaps: mute the palette, add
+fog/gouache texture, elongate the character. The dataset round-1
+teacher prompts in `scripts/generate_teacher_dataset.py` already push
+harder on all four and name the smoke failures in the negative prompt.
+
 ### Next steps
 
-1. **Visual scoring of smoke frames** against `STYLE_TARGET.md`
-   (painterly stop-motion family, palette, character consistency,
-   flicker/morphing). No style claim until frames are inspected.
-2. **VACE conversion smoke** with one lawful own/licensed source clip
+1. ~~Visual scoring of smoke frames~~ — done: **6/10** (see above).
+   Palette/fog/gouache/proportions are the training targets.
+2. **Dataset round 1 (teacher):** `scripts/generate_teacher_dataset.py`
+   (dry-run default; `--run` on Kaggle) generates 20 FastWan clips
+   covering the 9 locked shot types into
+   `/kaggle/working/dataset_round1/clips` with `inkfinity_anim`
+   captions + manifest, heartbeat prints, resume/skip. Score/filter,
+   validator `--strict`, then LoRA round 1.
+3. **VACE conversion smoke** with one lawful own/licensed source clip
    (33–49 frames): proves the actual video-to-animation product path
    with depth/pose/reference control.
-3. **Dataset round 1:** lawful paired clips (20–50 smoke, then
-   300–800 prototype), `inkfinity_anim` captions, validator `--strict`,
-   then LoRA round 1 within the 30 GPU hours.
 
 ## Kaggle T4 x2 Constraints
 
@@ -181,12 +211,13 @@ GitHub is connected to Kaggle. Code lives in GitHub; GPU work happens in Kaggle;
 Done: GitHub repo created/pushed; FastWan Kaggle smoke verified
 2026-12-28 (see above).
 
-1. Score the smoke frames visually against `STYLE_TARGET.md`.
-2. VACE conversion smoke on one own/licensed clip, 33–49 frames,
+1. ~~Score the smoke frames~~ — done, 6/10; quota ~41–42 min/30h used.
+2. Generate dataset round 1 on Kaggle (notebook flags
+   `RUN_DATASET=True`, `DATASET_COUNT=20`; heartbeat cells, commit
+   version so output files persist), then validate:
+   `python3 scripts/validate_dataset.py --dataset /kaggle/working/dataset_round1 --manifest manifest.json --strict`
+3. VACE conversion smoke on one own/licensed clip, 33–49 frames,
    weights to `/tmp/models`, CPU offload + VAE tiling/slicing.
-3. Build the first paired dataset following `DATASET_PLAN.md` (FastWan
-   teacher clips); validate it:
-   `python3 scripts/validate_dataset.py --dataset /path/to/dataset --manifest manifest.json`
 4. Generate captions from the template:
    `python3 scripts/make_captions.py --dataset /path/to/dataset --style-file STYLE_TARGET.md`
 5. Train style LoRA round 1 via `kaggle/kaggle_train.py` safeguards;
@@ -201,7 +232,7 @@ Done: GitHub repo created/pushed; FastWan Kaggle smoke verified
 - `DATASET_PLAN.md` — lawful paired-dataset strategy
 - `GITHUB_PUSH_MANIFEST.md` — exact text files to push to the GitHub repo
 - `configs/` — diffusion-pipe dataset + Wan LoRA starting configs
-- `scripts/` — pretrained smoke, dataset validation, captions, evaluation
+- `scripts/` — pretrained smoke, teacher dataset generation, dataset validation, captions, evaluation
 - `kaggle/` — GitHub→Kaggle notebook + training runner with safeguards
 - `director/` — ~1B director model prompts and JSON schemas
 - `TEST_REPORT.md` — local test results for this package

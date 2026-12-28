@@ -133,3 +133,48 @@ login preserved. Clone/install OK. Quick Save version
   and CPU-offload/VAE-tiling plan; nothing downloaded.
 - All Python compiles; notebook JSON valid (8 cells, code cells compile);
   TOML configs parse; push manifest 23 files, none missing.
+
+## Update 2026-12-28 — Committed Smoke Rerun, Score 6/10, Dataset Script
+
+Quick Save had not committed the mp4 (fresh session: empty
+`/kaggle/working`, Output 0 files), so the smoke was rerun committed:
+
+- Version 3 commit failed: `CellTimeoutError`, Kaggle IOPub silent
+  >4s during silent download. Fix: heartbeat print+flush every 2s in
+  install/download/smoke cells.
+- Version 4 "Inkfinity AniConvert smoke committed" succeeded in
+  377.2s. Output: 55 files incl. `frame_start/middle/end.jpg` +
+  `pretrained_smoke.mp4`, 448x832, 49 frames, 3.0625s.
+- Quota: 00:32/30h before rerun; two commits added ~9.5 min; total
+  roughly 41–42 min of 30h used. Login preserved, no logout.
+- Visual score **6/10**: clay-puppet miniature diorama, sculpted
+  tree/stone wall/grass/path, huge dark glossy eyes, mustard/orange
+  scarf, olive robe, no hard outlines, consistent identity/scale,
+  slight movement, no obvious morph/flicker in 3 frames. Gaps: bright
+  saturated green + clear blue sky vs muted moss/fog-grey, no
+  overcast fog, smooth polished 3D clay vs matte gouache, chibi round
+  head vs elongated proportions. Training must mute palette, add
+  fog/gouache, elongate.
+
+### Added
+
+- `scripts/generate_teacher_dataset.py` — dry-run default, explicit
+  `--run`; default 20 FastWan clips, 448x832, 49 frames, into
+  `/kaggle/working/dataset_round1/clips`; cycles the 9 locked shot
+  types from `STYLE_TARGET.md` with original subjects/variations;
+  every prompt = locked style core strengthened on muted palette,
+  fog-grey overcast sky, rough matte gouache, elongated proportions;
+  negative prompt names the smoke failures (saturated green, blue
+  sky, polished clay, chibi). Heartbeat every 2s, resume/skip
+  existing clips, writes `captions.csv` + per-clip `.txt` captions
+  with `inkfinity_anim` trigger and `manifest.json`
+  (prompt/seed/file/rights=teacher-generated-original). Weights to
+  `/tmp/models` via `snapshot_download`; CPU offload + VAE
+  tiling/slicing.
+- Notebook dataset section behind `RUN_DATASET=False`,
+  `DATASET_COUNT=20`, heartbeat subprocess streaming.
+
+### Local checks
+
+See final verification run in this update's commit message/report:
+dry-run/help/compile/notebook JSON. No GPU, no downloads locally.
