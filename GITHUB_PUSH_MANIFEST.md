@@ -50,7 +50,7 @@ The included `.gitignore` enforces these exclusions.
 1. In Kaggle, open/import `kaggle/inkfinity_video_animation.ipynb`.
 2. Enable GPU T4 x2 + Internet.
 3. Set `REPO_URL = "https://github.com/malik1214aqeel-glitch/inkfinity-video-animation.git"`.
-4. Flip flags one stage at a time: clone → check → install → download → smoke → dataset (`RUN_DATASET`, batch 2 start-index 21) → validate (`RUN_VALIDATION`, exact `--dataset ... --strict`) → LoRA smoke (`RUN_LORA`, 5 steps) → LoRA round 1.
+4. Set ONE notebook `STAGE` at a time (`lora_smoke` default; Version 8 reran dataset during LoRA smoke). STAGE gates smoke/dataset/LoRA cells; LoRA smoke = 4 clips, 33f, checkpoint step 5, errors in `/kaggle/working/lora_error.txt`.
 5. Commit versions (Save & Run All) so output files persist; keep heartbeat prints in long cells — silent cells >4s fail Kaggle commit with `CellTimeoutError` (proven 2026-12-28).
 
 Merged style 2026-12-28: trigger `inkfinity_anim` unchanged; round-1 clay clips filtered foundation; new batches detailed 2D animal storybook. Push list unchanged (25 files).

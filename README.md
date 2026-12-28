@@ -280,3 +280,14 @@ Done: GitHub repo created/pushed; FastWan Kaggle smoke verified
 - `TEST_REPORT.md` — local test results for this package
 
 — Inkfinity
+
+### Version 8 LoRA smoke failure fix (2026-12-28)
+
+Version 8 failed after 3963s (quota 2:54/30h, no checkpoint): the dataset
+cell reran during LoRA smoke, all clips were encoded before step 1, and
+the traceback was truncated. Fixes: notebook master gate
+`STAGE = "lora_smoke"` (smoke/dataset cells re-check STAGE and skip);
+`scripts/train_lora.py --run --smoke` encodes only 4 clips at 33 frames,
+GPU VAE/text encode, latent cache, checkpoint at step 5, full traceback
+to `/kaggle/working/lora_error.txt`. Do not rerun dataset generation for
+a LoRA smoke.

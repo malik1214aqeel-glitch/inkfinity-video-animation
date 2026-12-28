@@ -59,19 +59,22 @@ Known risks / exact blockers (not faked, must be proven on Kaggle):
 
 Examples:
   python3 scripts/train_lora.py                 # dry-run plan
-  python3 scripts/train_lora.py --run --max-steps 5 --save-every 5
+  python3 scripts/train_lora.py --run --smoke  # 4 clips, 33f, ckpt@5
+  python3 scripts/train_lora.py --run --max-clips 4 --frames 33 --max-steps 5 --save-every 5 --grad-accum 1
   python3 scripts/train_lora.py --run --resume auto
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import random
 import shutil
 import sys
 import threading
 import time
+import traceback
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -169,27 +172,66 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--rank", type=int, choices=(16, 32), default=16,
                    help="LoRA rank (16 first on T4; 32 if underfit)")
     p.add_argument("--lr", type=float, default=1e-4)
-    p.add_argument("--max-steps", type=int, default=200,
-                   help="optimizer steps (smoke first: 5)")
-    p.add_argument("--grad-accum", type=int, default=4)
-    p.add_argument("--save-every", type=int, default=50,
-                   help="checkpoint every N optimizer steps")
+    p.add_argument("--smoke", action="store_true",
+                   help="fast smoke preset: --max-clips 4 --frames 33 "
+                        "--max-steps 5 --save-every 5 --grad-accum 1 "
+                        "(explicit flags override)")
+    p.add_argument("--max-clips", type=int, default=0,
+                   help="encode/train only first N clips (0=all; "
+                        "smoke: 4). Encoding all clips before step 1 "
+                        "wasted Version 8 quota.")
+    p.add_argument("--max-steps", type=int, default=None,
+                   help="optimizer steps (default 200; smoke 5)")
+    p.add_argument("--grad-accum", type=int, default=None)
+    p.add_argument("--save-every", type=int, default=None,
+                   help="checkpoint every N optimizer steps; always "
+                        "clamped so final/smoke step checkpoints")
     p.add_argument("--resume", default="",
                    help="'auto' = newest checkpoint in --output-dir, "
                         "or an explicit checkpoint directory")
     p.add_argument("--width", type=int, default=448)
     p.add_argument("--height", type=int, default=832)
-    p.add_argument("--frames", type=int, choices=(33, 49), default=49,
-                   help="frames per clip (33 = faster/memory-safer)")
+    p.add_argument("--frames", type=int, choices=(33, 49), default=None,
+                   help="frames per clip (default 33 smoke/fast; "
+                        "49 only for full runs)")
+    p.add_argument("--cache-dir", type=Path, default=None,
+                   help="latent+embed cache (default "
+                        "<output-dir>/latent_cache); reruns skip "
+                        "VAE/text encoding for cached clips")
+    p.add_argument("--vae-tiling", action="store_true",
+                   help="force VAE tiling (slow; default off, "
+                        "auto-enabled only on CUDA OOM retry)")
+    p.add_argument("--error-file", type=Path,
+                   default=Path("/kaggle/working/lora_error.txt"),
+                   help="full traceback destination on failure")
     p.add_argument("--seed", type=int, default=42)
     return p.parse_args()
+
+def resolve_args(args):
+    """Smoke preset + safe defaults; explicit flags win."""
+    if args.smoke:
+        if args.max_clips == 0: args.max_clips = 4
+        if args.frames is None: args.frames = 33
+        if args.max_steps is None: args.max_steps = 5
+        if args.save_every is None: args.save_every = 5
+        if args.grad_accum is None: args.grad_accum = 1
+    if args.frames is None: args.frames = 33
+    if args.max_steps is None: args.max_steps = 200
+    if args.grad_accum is None: args.grad_accum = 4
+    if args.save_every is None: args.save_every = 50
+    # Guarantee a checkpoint at/before the final step (smoke: step 5).
+    args.save_every = min(args.save_every, args.max_steps)
+    if args.cache_dir is None:
+        args.cache_dir = args.output_dir / "latent_cache"
+    return args
 
 
 def print_plan(args: argparse.Namespace, clips: list[dict]) -> None:
     print("=" * 64)
     print("INKFINITY_ANIM LORA TRAINING" + ("" if args.run else " (DRY-RUN)"))
     print("=" * 64)
-    print(f"Dataset:    {args.dataset} ({len(clips)} captioned clips, "
+    print(f"Dataset:    {args.dataset} ({len(clips)} clips selected"
+          f"{' (smoke subset)' if args.max_clips else ''}, "
           f"all with trigger '{TRIGGER}')")
     for clip in clips[:5]:
         print(f"  - {clip['video'].name}: {clip['caption'][:80]}...")
@@ -204,7 +246,8 @@ def print_plan(args: argparse.Namespace, clips: list[dict]) -> None:
     print(f"Clips:      {args.width}x{args.height}, {args.frames} frames, "
           "batch 1, grad-accum "
           f"{args.grad_accum}, gradient checkpointing")
-    print("Memory:     precompute VAE latents + text embeddings, free "
+    print(f"Cache:      {args.cache_dir} (latent+embeds; hit=skip encode)")
+    print("Memory:     GPU VAE+text encode (tiling only on OOM), free "
           "VAE/text encoder, train fp16 transformer + LoRA on GPU")
     print("Objective:  flow matching, logit-normal sigma, "
           "velocity MSE")
@@ -215,8 +258,8 @@ def print_plan(args: argparse.Namespace, clips: list[dict]) -> None:
     if not args.run:
         print("\nDry-run only: no torch imported, nothing downloaded, "
               "no GPU used.")
-        print("On Kaggle T4, smoke first: --run --max-steps 5 "
-              "--save-every 5, prove checkpoint + --resume auto, "
+        print("On Kaggle T4, smoke first: --run --smoke (4 clips, "
+              "33f, checkpoint at step 5), prove --resume auto, "
               "then the real run.")
 
 
@@ -263,60 +306,102 @@ def ensure_weights(args: argparse.Namespace) -> Path:
     return args.model_dir
 
 
+def _cache_key(args, clip) -> str:
+    st = clip["video"].stat()
+    raw = (f"{clip['video']}|{st.st_size}|{int(st.st_mtime)}|"
+           f"{args.width}x{args.height}x{args.frames}|{clip['caption']}")
+    return hashlib.sha256(raw.encode()).hexdigest()[:24]
+
+
 def encode_dataset(args, clips, torch):
-    """Precompute latents + prompt embeddings; free VAE/text encoder."""
+    """GPU-encode subset, latent-cache hits skip VAE/text entirely."""
     from diffusers import WanPipeline
 
+    args.cache_dir.mkdir(parents=True, exist_ok=True)
+    encoded, missing = [], []
+    for clip in clips:
+        cache = args.cache_dir / f"{_cache_key(args, clip)}.pt"
+        if cache.is_file():
+            try:
+                item = torch.load(cache, map_location="cpu",
+                                  weights_only=False)
+                encoded.append(item)
+                print(f"cache hit {clip['video'].name}", flush=True)
+                continue
+            except Exception as exc:  # corrupt cache: re-encode
+                print(f"cache unreadable {cache.name}: {exc}", flush=True)
+        missing.append((clip, cache))
+
     weights = ensure_weights(args)
+    if not missing:
+        # All cached: load transformer only, skip VAE/text weights.
+        from diffusers import WanTransformer3DModel
+        with heartbeat("loading transformer only (all latents cached)"):
+            transformer = WanTransformer3DModel.from_pretrained(
+                str(weights), subfolder="transformer",
+                torch_dtype=torch.float16)
+        return transformer, encoded
+
     with heartbeat(f"loading WanPipeline from {weights}"):
         pipe = WanPipeline.from_pretrained(
             str(weights), torch_dtype=torch.float16)
     device = "cuda"
     vae, transformer = pipe.vae, pipe.transformer
-    vae.to(device)
-    if hasattr(vae, "enable_tiling"):
-        vae.enable_tiling()
+    # GPU encode: Version 8 left text encoder on CPU (slow). Move both.
+    vae.to(device, torch.float16)
+    if getattr(pipe, "text_encoder", None) is not None:
+        pipe.text_encoder.to(device, torch.float16)
+    if args.vae_tiling and hasattr(vae, "enable_tiling"):
+        vae.enable_tiling()  # slow; only when forced / OOM retry
     if hasattr(vae, "enable_slicing"):
         vae.enable_slicing()
-
-    # VAE latent scaling: diffusers Wan uses config.scaling_factor
-    # (scalar or per-channel list) and, on some builds, latents_mean/std.
     cfg = vae.config
     scaling = getattr(cfg, "scaling_factor", 1.0)
     mean = getattr(cfg, "latents_mean", None)
     std = getattr(cfg, "latents_std", None)
 
-    encoded = []
-    with heartbeat(f"encoding {len(clips)} clips (VAE + text)"):
-        for clip in clips:
-            frames = load_video_frames(
-                clip["video"], args.width, args.height, args.frames)
-            video = torch.from_numpy(frames).permute(3, 0, 1, 2)
-            video = video.unsqueeze(0).to(device, torch.float16)
-            video = video / 127.5 - 1.0  # [1,3,T,H,W] in [-1,1]
-            with torch.no_grad():
-                latent = vae.encode(video).latent_dist.sample()
-                if mean is not None and std is not None:
-                    m = torch.tensor(mean, device=device,
-                                     dtype=latent.dtype).view(1, -1, 1, 1, 1)
-                    s = torch.tensor(std, device=device,
-                                     dtype=latent.dtype).view(1, -1, 1, 1, 1)
-                    latent = (latent - m) / s
-                elif isinstance(scaling, (list, tuple)):
-                    s = torch.tensor(scaling, device=device,
-                                     dtype=latent.dtype).view(1, -1, 1, 1, 1)
-                    latent = latent * s
-                else:
-                    latent = latent * float(scaling)
-                embeds = encode_prompt(pipe, clip["caption"], torch)
-            encoded.append({
-                "name": clip["video"].name,
-                "latent": latent[0].cpu(),       # [C,T,H,W] fp16
-                "embeds": embeds.cpu(),          # [seq, dim]
-            })
+    def encode_one(clip):
+        frames = load_video_frames(
+            clip["video"], args.width, args.height, args.frames)
+        video = torch.from_numpy(frames).permute(3, 0, 1, 2)
+        video = video.unsqueeze(0).to(device, torch.float16)
+        video = video / 127.5 - 1.0
+        with torch.no_grad():
+            latent = vae.encode(video).latent_dist.sample()
+            if mean is not None and std is not None:
+                m = torch.tensor(mean, device=device,
+                                 dtype=latent.dtype).view(1,-1,1,1,1)
+                sd = torch.tensor(std, device=device,
+                                  dtype=latent.dtype).view(1,-1,1,1,1)
+                latent = (latent - m) / sd
+            elif isinstance(scaling, (list, tuple)):
+                sc = torch.tensor(scaling, device=device,
+                                  dtype=latent.dtype).view(1,-1,1,1,1)
+                latent = latent * sc
+            else:
+                latent = latent * float(scaling)
+            embeds = encode_prompt(pipe, clip["caption"], torch)
+        return {"name": clip["video"].name,
+                "latent": latent[0].cpu(), "embeds": embeds.cpu()}
+
+    with heartbeat(f"encoding {len(missing)} clips GPU VAE+text "
+                   f"({len(encoded)} cached)"):
+        for clip, cache in missing:
+            t0 = time.time()
+            try:
+                item = encode_one(clip)
+            except torch.cuda.OutOfMemoryError:
+                print("VAE OOM: retry once with tiling", flush=True)
+                torch.cuda.empty_cache()
+                if hasattr(vae, "enable_tiling"):
+                    vae.enable_tiling()
+                item = encode_one(clip)
+            torch.save(item, cache)  # cache before training starts
+            encoded.append(item)
             print(f"encoded {clip['video'].name} "
-                  f"latent {tuple(latent.shape)}", flush=True)
-    # Free everything except the transformer before training.
+                  f"{tuple(item['latent'].shape)} "
+                  f"{time.time()-t0:.1f}s cached={cache.name}",
+                  flush=True)
     pipe.vae = pipe.text_encoder = pipe.tokenizer = None
     del vae
     torch.cuda.empty_cache()
@@ -523,14 +608,34 @@ def train(args: argparse.Namespace, clips: list[dict]) -> None:
 
 
 def main() -> int:
-    args = parse_args()
-    if args.max_steps < 1 or args.grad_accum < 1 or args.save_every < 1:
-        raise SystemExit("--max-steps/--grad-accum/--save-every >= 1")
-    clips = scan_dataset(args.dataset)
-    print_plan(args, clips)
-    if args.run:
-        train(args, clips)
-    return 0
+    args = resolve_args(parse_args())
+    try:
+        if args.max_steps < 1 or args.grad_accum < 1 or args.save_every < 1:
+            raise SystemExit("--max-steps/--grad-accum/--save-every >= 1")
+        if args.max_clips < 0:
+            raise SystemExit("--max-clips >= 0")
+        clips = scan_dataset(args.dataset)
+        if args.max_clips:
+            clips = clips[:args.max_clips]  # subset BEFORE encoding
+        print_plan(args, clips)
+        if args.run:
+            train(args, clips)
+        return 0
+    except BaseException:
+        tb = traceback.format_exc()
+        # Full traceback to committed output; Kaggle log truncates.
+        for dest in {args.error_file,
+                     args.output_dir / "lora_error.txt"}:
+            try:
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_text(tb, encoding="utf-8")
+                print(f"FULL TRACEBACK: {dest}", flush=True)
+            except Exception as exc:
+                print(f"could not write {dest}: {exc}", flush=True)
+        print("--- traceback tail (full in lora_error.txt) ---",
+              flush=True)
+        print("\n".join(tb.splitlines()[-80:]), flush=True)
+        return 1
 
 
 if __name__ == "__main__":

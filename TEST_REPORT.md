@@ -243,3 +243,33 @@ Sir correction: both reels same style family. Target merged: matte gouache minia
 - `pretrained_smoke.py` dry-run shows merged prompt; `train_lora.py` dry-run fixture PASS.
 - Validator `--dataset tests/fixture --strict` exits 1 only for known duplicate fixture.
 - Notebook 13 cells compile; TOML/JSON parse; all Python compiles; `__pycache__` cleaned.
+
+## Update 2026-12-28 — Version 8 LoRA Smoke Failure Fix
+
+- Kaggle Version 8 LoRA smoke failed after 3963s; quota 2:54/30h used,
+  no checkpoint. Causes: dataset generation cell reran (config gate did
+  not apply), `train_lora.py` encoded all clips at 49f then 33f before
+  step 1 (text encoder left on CPU, VAE tiling on), traceback truncated.
+- Notebook fix: single master `STAGE = "lora_smoke"` gate. RUN_* flags
+  derive from STAGE and smoke/dataset/validate/LoRA cells re-check STAGE
+  themselves, so flipping a RUN_* flag alone cannot run the wrong stage.
+  Skipped cells print SKIPPED and generate nothing. LoRA cell passes
+  `--frames 33 --max-clips 4 --grad-accum 1` in lora_smoke and prints
+  the tail of `/kaggle/working/lora_error.txt` on failure.
+- `train_lora.py` fix: `--smoke` preset (max-clips 4, 33 frames,
+  max-steps 5, save-every 5, grad-accum 1; explicit flags override),
+  `--max-clips` subset applied BEFORE encoding, frames default 33,
+  save-every clamped to max-steps so step 5 always checkpoints, GPU
+  VAE + text-encoder encode (tiling off unless forced/OOM retry),
+  latent+embed cache in `<output-dir>/latent_cache` (hit skips encode;
+  all-cached loads transformer only), full traceback written to
+  `/kaggle/working/lora_error.txt` + `<output-dir>/lora_error.txt`
+  with 80-line tail printed, heartbeat retained.
+- Local tests: notebook 13 cells compile; STAGE gate simulation gives
+  RUN_SMOKE=False, RUN_DATASET=False, RUN_LORA=True, steps=5;
+  `train_lora.py --help` OK; `--dataset tests/fixture --smoke` dry-run
+  selects subset, 33f, grad-accum 1, checkpoint every 5; missing-dataset
+  run exits 1 and writes full traceback file. Push list unchanged
+  (25 files). No accounts/GPU/push.
+- Next Kaggle run: pull, STAGE="lora_smoke", commit once. Expect encode
+  4 clips only, checkpoint-000005, or lora_error.txt with exact cause.
