@@ -514,6 +514,12 @@ def resume_if_requested(model, optimizer, args, torch) -> int:
 
 
 def train(args: argparse.Namespace, clips: list[dict]) -> None:
+
+    # torchao guard: broken Kaggle torchao crashes diffusers import;
+    # uninstall it before diffusers loads (scripts/_runtime.py).
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from _runtime import torchao_guard
+    print("torchao:", torchao_guard(), flush=True)
     try:
         import torch
     except ImportError as exc:

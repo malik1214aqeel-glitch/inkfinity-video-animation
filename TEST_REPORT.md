@@ -273,3 +273,24 @@ Sir correction: both reels same style family. Target merged: matte gouache minia
   (25 files). No accounts/GPU/push.
 - Next Kaggle run: pull, STAGE="lora_smoke", commit once. Expect encode
   4 clips only, checkpoint-000005, or lora_error.txt with exact cause.
+
+## Update 2026-12-28 — Eval / VACE / Package Stage
+
+- Added `scripts/_runtime.py` (heartbeat, torchao guard/uninstall,
+  traceback, adapter load with exact incompatibility, contact sheet),
+  `scripts/eval_lora.py` (6 unseen prompts, FastWan+adapter, contact
+  sheet/manifest, `--base-too`), `scripts/vace_convert.py`
+  (Wan2.1-VACE-1.3B, adapter-or-exact-report, visuals only, original
+  audio `-c:a copy`), `MODEL_CARD.md`, `INFERENCE.md`.
+- torchao guard wired into pretrained_smoke/generate_teacher_dataset/
+  train_lora entrypoints + notebook install cell.
+- Notebook 16 cells; STAGE gates eval/vace/package added; download cell
+  fetches VACE weights in vace stage. Push list 30 files.
+- Local tests PASS: compileall scripts+kaggle; --help OK for
+  eval_lora/vace_convert/train_lora/pretrained_smoke/
+  generate_teacher_dataset; eval dry-run 6 unseen prompts; vace
+  dry-run; torchao guard probe (not installed locally); ffmpeg audio
+  mux fixture proof (output streams video+audio, -c:a copy); notebook
+  16 cells compile; STAGE sim eval/vace/package gates exclusive
+  (dataset/LoRA off); manifest/paths 30 files all exist. No
+  accounts/GPU/push.

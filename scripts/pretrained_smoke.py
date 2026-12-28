@@ -202,6 +202,12 @@ def enable_low_memory(pipe) -> None:
 
 
 def run_generation(args: argparse.Namespace) -> None:
+
+    # torchao guard: broken Kaggle torchao crashes diffusers import;
+    # uninstall it before diffusers loads (scripts/_runtime.py).
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from _runtime import torchao_guard
+    print("torchao:", torchao_guard(), flush=True)
     try:
         import torch
     except ImportError:

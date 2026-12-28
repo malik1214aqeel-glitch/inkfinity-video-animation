@@ -14,6 +14,8 @@ PRETRAINED_MODELS.md
 DATASET_PLAN.md
 GITHUB_PUSH_MANIFEST.md
 TEST_REPORT.md
+MODEL_CARD.md
+INFERENCE.md
 .gitignore
 configs/dataset.toml
 configs/wan_lora_config.toml
@@ -28,6 +30,9 @@ scripts/train_lora.py
 scripts/validate_dataset.py
 scripts/make_captions.py
 scripts/eval_report.py
+scripts/_runtime.py
+scripts/eval_lora.py
+scripts/vace_convert.py
 tests/fixture/captions.csv
 tests/fixture/train/clip_0001.txt
 tests/fixture/train/clip_0002.txt
@@ -50,7 +55,7 @@ The included `.gitignore` enforces these exclusions.
 1. In Kaggle, open/import `kaggle/inkfinity_video_animation.ipynb`.
 2. Enable GPU T4 x2 + Internet.
 3. Set `REPO_URL = "https://github.com/malik1214aqeel-glitch/inkfinity-video-animation.git"`.
-4. Set ONE notebook `STAGE` at a time (`lora_smoke` default; Version 8 reran dataset during LoRA smoke). STAGE gates smoke/dataset/LoRA cells; LoRA smoke = 4 clips, 33f, checkpoint step 5, errors in `/kaggle/working/lora_error.txt`.
+4. Set ONE notebook `STAGE` at a time (`lora_smoke` default; also eval/vace/package; Version 8 reran dataset during LoRA smoke). STAGE gates smoke/dataset/LoRA cells; LoRA smoke = 4 clips, 33f, checkpoint step 5, errors in `/kaggle/working/lora_error.txt`.
 5. Commit versions (Save & Run All) so output files persist; keep heartbeat prints in long cells — silent cells >4s fail Kaggle commit with `CellTimeoutError` (proven 2026-12-28).
 
-Merged style 2026-12-28: trigger `inkfinity_anim` unchanged; round-1 clay clips filtered foundation; new batches detailed 2D animal storybook. Push list unchanged (25 files).
+Merged style 2026-12-28: trigger `inkfinity_anim` unchanged; round-1 clay clips filtered foundation; new batches detailed 2D animal storybook. Push list 30 files (added MODEL_CARD/INFERENCE/_runtime/eval_lora/vace_convert).

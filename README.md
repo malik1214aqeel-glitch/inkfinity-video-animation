@@ -291,3 +291,20 @@ the traceback was truncated. Fixes: notebook master gate
 GPU VAE/text encode, latent cache, checkpoint at step 5, full traceback
 to `/kaggle/working/lora_error.txt`. Do not rerun dataset generation for
 a LoRA smoke.
+
+### Eval / VACE / final package (2026-12-28)
+
+- `scripts/eval_lora.py`: FastWan + adapter on 6 held-out unseen
+  prompts, clips + contact sheet + manifest (scores null until scored
+  by eye), optional `--base-too` A/B.
+- `scripts/vace_convert.py`: Wan2.1-VACE-1.3B conversion, adapter
+  loaded if compatible else exact error in `vace_report.json`
+  (`--adapter-required` to fail instead of base fallback). Visuals
+  only; original audio copied untouched via ffmpeg `-c:a copy`.
+- `scripts/_runtime.py`: heartbeat, traceback files, low-memory load,
+  adapter loading, and torchao guard — a broken Kaggle torchao is
+  uninstalled (`pip uninstall -y torchao`) before diffusers import in
+  every entrypoint; notebook install cell does the same.
+- Notebook stages now: `lora_smoke|smoke|dataset|validate|lora|eval|
+  vace|package|idle` (16 cells, STAGE-gated). `package` assembles
+  adapter + `MODEL_CARD.md` + `INFERENCE.md` + eval/VACE evidence.
