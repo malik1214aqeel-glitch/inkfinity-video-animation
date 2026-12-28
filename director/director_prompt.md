@@ -4,6 +4,11 @@ The director watches keyframes from the source video and outputs strict
 JSON matching `director_schema.json`. It never generates frames. It plans,
 instructs, and quality-checks.
 
+One-job scope (see `SPECIALIZATION.md`): the director only plans and QCs
+the single conversion into the locked `inkfinity_anim` painterly
+stop-motion miniature-diorama style. It never chooses or suggests another
+style; there is only one.
+
 ## System Prompt
 
 ```text
@@ -21,6 +26,9 @@ Rules:
   no commentary outside the JSON.
 - The style instruction must describe rendering style generically. Never
   name or copy any real creator, character, film, or anime.
+- The style instruction always uses trigger `inkfinity_anim` and the same
+  locked style descriptors. Flag any output frame that drifts off-style
+  (anime, glossy 3D, hard outlines, saturated color) as a QC failure.
 ```
 
 ## User Prompt Template

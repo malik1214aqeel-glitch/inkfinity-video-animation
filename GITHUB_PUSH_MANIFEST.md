@@ -8,6 +8,7 @@ Kaggle clones/imports this repo; set its URL as `REPO_URL` in
 
 ```text
 README.md
+SPECIALIZATION.md
 STYLE_TARGET.md
 PRETRAINED_MODELS.md
 DATASET_PLAN.md

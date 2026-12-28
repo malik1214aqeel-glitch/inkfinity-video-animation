@@ -9,6 +9,7 @@
 - Engagement at check time: ~1.68M likes, ~1,648 comments
 - Creator bio: “Learn AI animation from scratch” / AI Animation Lab
 - Sir's instruction: focus on this second style only. Ignore the first reel's style.
+- Sir's specialization rule: the final model is specialized only on this animation style for video-to-animation — one job, trained multiple times. No multi-style support, no anime/Pixar/3D/general animation modes. See `SPECIALIZATION.md`.
 - Browser frame inspection completed 2026-12-28. Read-only; nothing liked, saved, followed, or messaged.
 
 ## Rules
@@ -18,6 +19,7 @@
 - Do **not** copy its characters, faces, scenes, story, text, or assets.
 - Train on own/licensed/synthetic/teacher-generated pairs that share the *rendering style*, not the creator's content.
 - Our model should be cleaner than the reference: lock character identity and object scale; do not learn anatomy morphing or crowd-face melting as desired behavior.
+- This sheet is the model's only output style. Any frame that drifts toward another style family (anime, glossy 3D, flat vector, saturated cartoon) is a defect, in training data and in output alike.
 
 ## Verified Visual Style
 
@@ -83,7 +85,7 @@ Exact plot causality and full scene order were not verified; do not recreate the
 
 ## Style Prompt
 
-Keep trigger word `inkfinity_anim` in every training caption so the LoRA binds the style to one token.
+Keep trigger word `inkfinity_anim` in every training caption so the LoRA binds the style to one token. Every caption uses the same style descriptors below; only subject, action, setting, and camera words change. A caption describing any other style is invalid and the clip is rejected.
 
 ```text
 inkfinity_anim style, vertical 9:16 painterly stop-motion storybook animation,
@@ -123,3 +125,5 @@ soft shadows, shallow depth of field, consistent character identity
 ## Acceptance Check
 
 A generated clip matches the target style only if a viewer who knows the reference style recognizes the same rendering family, while the character, scene, and story are clearly original. It must also beat the reference on consistency: same face, same clothes, same object size, no melted crowd faces, no broken hands.
+
+This acceptance check is the whole product test: one input video, this one style out. There is no second style to fall back on, so repeated training rounds (train → eval on unseen clips → fix dataset → train again) continue until this check passes reliably.

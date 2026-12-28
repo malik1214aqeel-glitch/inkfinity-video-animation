@@ -4,6 +4,8 @@
 
 The model learns from pairs: **real video in → same scene in target animation style out**. Pair quality decides model quality. Rights decide whether the model can be sold. Both are non-negotiable.
 
+Specialization rule (see `SPECIALIZATION.md`): the dataset teaches exactly one conversion into exactly one style — the painterly stop-motion miniature-diorama style locked in `STYLE_TARGET.md`. No clip in any split may teach a second style. Repeated training rounds reuse this dataset after failure-driven fixes; they never widen its scope.
+
 ## What We Never Train On
 
 - The reference reel itself, or any download/scrape of @tudormorari.ai content.
@@ -31,7 +33,7 @@ The model learns from pairs: **real video in → same scene in target animation 
 | Subjects | 1–2 people, clear face, normal clothes | Groups, objects, animals, interiors/exteriors |
 | Lighting | Bright, even, minimal motion blur | Mixed lighting |
 
-Every clip gets a same-name `.txt` caption. Every caption starts with the trigger word:
+Every clip gets a same-name `.txt` caption. Every caption starts with the trigger word and carries the same style descriptors from `STYLE_TARGET.md`; only subject, action, setting, and camera words vary:
 
 ```text
 inkfinity_anim style animation of {subject}, {action}, {setting}, {camera}
@@ -60,6 +62,8 @@ inkfinity_anim style animation of {subject}, {action}, {setting}, {camera}
 - Source and target motion do not match.
 - Duplicate or near-duplicate of an existing clip (hash check in `scripts/validate_dataset.py`).
 - Missing caption, missing rights record, or unknown source.
+- **Off-style target:** target frames drift toward anime, Pixar/glossy 3D, flat vector, hard outlines, saturated colors, or sunny lighting. Off-style clips are rejected before training, every round — one off-style clip teaches the model a second job.
+- Caption missing `inkfinity_anim` or carrying style descriptors that differ from the locked set.
 
 ## Rights Record
 
@@ -85,3 +89,7 @@ dataset/
 - No frames, audio, characters, scenes, or captions are copied from the reel.
 - Teacher prompts describe the rendering style generically; they never ask to reproduce the creator's character or scene.
 - Final model marketing says “Inkfinity animation style”, never the creator's name.
+
+## Repeated Rounds, Same Dataset Scope
+
+Training runs multiple times on this one job: round 1 train → evaluate on unseen clips → fix dataset (remove off-style/failing pairs, add pairs for failing shot types, repair captions) → round 2 train → evaluate on the same golden set. Dataset versions are numbered (`dataset_v1`, `dataset_v2`, ...) with a changelog of what was removed/added and why. Scope never changes between versions: same style, same trigger, same descriptors.

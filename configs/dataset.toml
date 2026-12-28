@@ -1,4 +1,8 @@
 # diffusion-pipe style dataset config for Wan2.1 1.3B style LoRA.
+# SPECIALIZATION: one job only - video -> the single painterly stop-motion
+# miniature-diorama style (STYLE_TARGET.md / SPECIALIZATION.md). Every
+# caption carries trigger inkfinity_anim + the same style descriptors;
+# off-style clips are rejected before training, every round.
 # ADJUST PATHS on Kaggle before running. Validate the dataset first:
 #   python3 scripts/validate_dataset.py --dataset /kaggle/working/dataset --manifest manifest.json
 

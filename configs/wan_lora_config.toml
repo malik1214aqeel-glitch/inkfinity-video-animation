@@ -1,4 +1,8 @@
 # Wan2.1 T2V 1.3B LoRA training config (diffusion-pipe style).
+# SPECIALIZATION: this adapter teaches ONE conversion only - input video
+# into the single inkfinity_anim painterly stop-motion miniature-diorama
+# style. No multi-style/general modes. Train in repeated rounds:
+# train -> eval on unseen clips -> fix dataset -> train again (30 GPU h).
 # Starting point for Kaggle T4 16GB. ADJUST ALL PATHS before running.
 # Smoke-test on a tiny subset first and prove checkpoint save + resume
 # before spending real GPU quota.
@@ -56,16 +60,16 @@ weight_decay = 0.01
 eps = 1e-8
 
 # Sampling during training: fixed prompts, fixed seed, honest comparison.
-# ADJUST prompts after STYLE_TARGET.md is filled from frame inspection.
+# Prompts use the locked style descriptors; only subject/action/camera vary.
 [[sample]]
-prompt = "inkfinity_anim style animation of a young man in a blue jacket walking through a city street, smiling, soft daylight, slow camera push-in"
+prompt = "inkfinity_anim style animation of an original lanky youth in an olive coat and long mustard scarf walking over foggy green hills, painterly stop-motion miniature diorama, matte gouache texture, no hard outlines, muted moss green olive and fog grey palette, diffuse overcast light, atmospheric fog, slow camera push-in, consistent character identity"
 width = 480
 height = 854
 num_frames = 49
 seed = 42
 
 [[sample]]
-prompt = "inkfinity_anim style animation of a girl with curly hair drinking coffee in a cozy cafe, warm light, gentle camera movement"
+prompt = "inkfinity_anim style animation of an original gaunt villager holding a slate-blue ball beside a dry-stone wall, painterly stop-motion miniature diorama, matte gouache texture, no hard outlines, muted moss green olive and fog grey palette, mustard-ochre accent, diffuse overcast light, atmospheric fog, gentle tracking camera, consistent character identity"
 width = 480
 height = 854
 num_frames = 49

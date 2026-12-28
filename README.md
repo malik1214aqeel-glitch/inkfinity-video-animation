@@ -4,6 +4,21 @@ I am Aqeel Hussain, a senior software engineer with 4 years of experience buildi
 
 The style target is the second reference reel only: [@tudormorari.ai](https://www.instagram.com/reel/DhVFDyPIQq2/), captioned “animation inside Kling 4.5”. I am using that reel as a visual style reference, not as training data. I will not download it, copy its characters, or train on the creator's work. The exact style is locked in `STYLE_TARGET.md`: vertical 2.5D painterly stop-motion / clay-puppet miniature diorama, matte gouache, no hard outlines, muted moss/olive/fog grey, mustard accent, overcast fog, elongated characters with huge dark eyes, cinematic scale contrast.
 
+## Specialization Rule — One Job Only
+
+My rule for this product, in my own words: make it specialized only on this animation style for video-to-animation, so it becomes easy for the model because it will have only one job, which it gets trained on multiple times.
+
+That means:
+
+- **One job:** real video in, this single painterly stop-motion miniature-diorama style out. Nothing else.
+- **No multi-style support:** no anime mode, no Pixar/3D mode, no cartoon mode, no general animation modes. A second style would be a separate specialized model, never a mode in this one.
+- **Pretrained models are only the starting base/teacher.** The product is my `inkfinity_anim` LoRA/control adapter trained on top of them for this one conversion.
+- **Trained multiple times:** train → evaluate on unseen clips → fix the dataset → train again, in repeated rounds inside the 30 GPU hours.
+- **Every caption** uses the trigger `inkfinity_anim` with the same style descriptors, and the dataset rejects off-style clips before training.
+- **The ~1B director** only plans and QCs this one conversion style.
+
+Full rule: `SPECIALIZATION.md`.
+
 Fast route: I use already-trained models instead of training from scratch. Pretrained **Wan2.1-VACE-1.3B** (Apache-2.0) is the video-to-video conversion base, **FastWan2.1-T2V-1.3B** (Apache-2.0, 3-step distilled) generates teacher/preview clips fast, and I train only a small `inkfinity_anim` style LoRA. Full candidate table and license decisions: `PRETRAINED_MODELS.md`.
 
 ## Goal
@@ -20,7 +35,7 @@ Upload real video
   -> download finished animation
 ```
 
-The business value is specialization. A general model must handle every prompt, style, camera move, and subject. My model only has to do one job well: real video in, one animation style out, with stable faces, clothes, background, and motion. That is how a 1.3B model can become useful without pretending to beat MiniMax H3 or Kling at everything.
+The business value is specialization. A general model must handle every prompt, style, camera move, and subject. My model only has to do one job well, and it gets trained on that job multiple times: real video in, this one animation style out, with stable faces, clothes, background, and motion. That is how a 1.3B model can become useful without pretending to beat MiniMax H3 or Kling at everything. I will not dilute it with extra styles or modes; see `SPECIALIZATION.md`.
 
 ## Architecture
 
@@ -34,6 +49,8 @@ The director is the brain, not the painter. It does not generate the animation f
 - writes the per-chunk style instruction for the video model
 - flags risky frames: fast motion, occluded faces, hands, text, hard cuts
 - runs QC on output chunks and marks retakes
+
+The director has the same one-job scope as the video model: it only plans and QCs this single conversion style. It never chooses a style, because there is only one.
 
 Candidate class: Qwen3.5 0.8B, InternVL 1B, SmolVLM2, or Qwen3-VL 2B if quality needs the extra size. The JSON contract lives in `director/`.
 
@@ -64,9 +81,9 @@ Fast pretrained route — pretrained bases do the heavy lifting, so more hours g
 | --- | ---: | --- |
 | Pretrained smoke (FastWan + VACE) | 1 | Both bases download, fit T4, generate/convert one 33–49 frame vertical clip each |
 | Teacher dataset generation (FastWan) | 4 | Paired source → animation clips generated fast and filtered |
-| Style LoRA training round 1 | 8 | First `inkfinity_anim` LoRA at 480p-class buckets, checkpoints every N steps |
+| Style LoRA training round 1 | 8 | First `inkfinity_anim` LoRA at 480p-class buckets, checkpoints every N steps. Same one job, first pass. |
 | Evaluation + retakes | 3 | Held-out test clips scored, failure modes listed |
-| Style LoRA round 2 + control tuning | 8 | Improved LoRA, depth/pose control strength tuned on failures |
+| Style LoRA round 2 + control tuning | 8 | Same one job, trained again after dataset fixes from round-1 failures; depth/pose control strength tuned |
 | Final evaluation + packaging | 3 | Golden-set scoring, inference timing, sellable pipeline export |
 | Reserve | 3 | Failed runs, quota surprises, final export test |
 | **Total** | **30** | |
@@ -77,6 +94,7 @@ Rules:
 - No run exceeds one Kaggle session without checkpoint/resume proven.
 - Every run logs: dataset version, config, steps, loss, sample outputs, GPU hours used.
 - If round 1 fails the success criteria badly, I fix data before burning round 2 hours.
+- Every round trains the same single conversion. No round may add a style, mode, or general capability; off-style dataset clips are rejected before training, and every caption carries `inkfinity_anim` plus the same style descriptors.
 
 ## Kaggle T4 x2 Constraints
 
@@ -134,6 +152,7 @@ GitHub is connected to Kaggle. Code lives in GitHub; GPU work happens in Kaggle;
 
 ## Package Contents
 
+- `SPECIALIZATION.md` — the one-job rule: single style, repeated training rounds, no modes
 - `STYLE_TARGET.md` — locked style sheet and prompt
 - `PRETRAINED_MODELS.md` — fast-route bases, licenses, use/avoid decisions
 - `DATASET_PLAN.md` — lawful paired-dataset strategy

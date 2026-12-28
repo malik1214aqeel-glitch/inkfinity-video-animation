@@ -6,6 +6,8 @@ teacher pairs fast with a distilled model, and train only a small style LoRA
 for my one target style. That is how 30 GPU hours becomes a product instead of
 a research project.
 
+Specialization rule (see `SPECIALIZATION.md`): the final model has one job only — convert input video into this single animation style, trained in repeated rounds. Pretrained models below are starting bases/teachers only; none of their general or multi-style ability is part of the product.
+
 Target style (locked in `STYLE_TARGET.md`): vertical 2.5D painterly
 stop-motion / clay-puppet miniature diorama, matte gouache texture, no hard
 outlines, muted moss/olive/fog-grey palette, mustard-ochre accent, overcast
@@ -54,13 +56,18 @@ the dataset `RIGHTS.md`.
 
 Train only:
 
-1. `inkfinity_anim` style LoRA on Wan2.1 1.3B-class base, from lawful paired
-   clips (see `DATASET_PLAN.md`), trigger word `inkfinity_anim`.
+1. `inkfinity_anim` style LoRA/control adapter on Wan2.1 1.3B-class base,
+   from lawful paired clips (see `DATASET_PLAN.md`), trigger word
+   `inkfinity_anim`, same style descriptors in every caption. Trained in
+   repeated rounds within the 30 GPU hours: train → eval on unseen clips
+   → fix dataset → train again.
 2. Director prompts/schema tuning for the ~1B instruction model (no weight
    training needed for prototype; prompt + JSON contract in `director/`).
+   The director only plans/QCs this one conversion style.
 
 Do not train:
 
+- No second style, mode, or general animation capability. One job only.
 - No base video model from scratch.
 - No full fine-tune of VACE in round 1; LoRA first, measure, then decide.
 - No training on the reference reel or any creator's content.
@@ -81,6 +88,8 @@ Do not train:
    480p-class, style prompt + control. Proves the actual product path.
 3. Optional Softbox LoRA load test only if LoRA plumbing needs proving before
    my own LoRA exists. Never ship Softbox style as the product style.
-4. Only then: teacher dataset generation, then LoRA training round 1.
+4. Only then: teacher dataset generation, then LoRA training round 1,
+   evaluation on unseen clips, dataset fixes, and round 2 — same single
+   style every round.
 
 — Inkfinity
