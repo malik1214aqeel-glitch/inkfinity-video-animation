@@ -231,3 +231,15 @@ required `--dataset` argument; precise command:
    for conversion; if not, retrain via `--model-dir/--model-repo`
    against VACE weights.
 4. T4 VRAM fit + seconds/step at 448x832/49f (fallback `--frames 33`).
+
+
+## Update 2026-12-28 — Merged Painterly Storybook Style
+
+Sir correction: both reels same style family. Target merged: matte gouache miniature feel + detailed 2D illustration, fine contours, detailed fur/wool, emotional animal/human close-ups, flock/crowd, fog muted palette. Trigger stays `inkfinity_anim`; round-1 clay clips partial foundation after filtering; new dataset shots: guardian animal closeup, flock, lamb/small animal, human/animal bond, landscape, night guard, fear/trust faces, crowd, aerial, hands/paws. Visual only, preserve source voice/music. Local checks below in final verification.
+
+### Local checks (merged style) — PASS
+- Batch dry-run clips 21-40, seeds 2000-2019, 10 shot types cycled, nothing written.
+- Invariants: 20 unique files; every prompt has `inkfinity_anim`, detailed 2D, fine ink contours, detailed fur, fog; negatives name bright/saturated/chibi/melted flock.
+- `pretrained_smoke.py` dry-run shows merged prompt; `train_lora.py` dry-run fixture PASS.
+- Validator `--dataset tests/fixture --strict` exits 1 only for known duplicate fixture.
+- Notebook 13 cells compile; TOML/JSON parse; all Python compiles; `__pycache__` cleaned.

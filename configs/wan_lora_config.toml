@@ -63,14 +63,14 @@ eps = 1e-8
 # Sampling during training: fixed prompts, fixed seed, honest comparison.
 # Prompts use the locked style descriptors; only subject/action/camera vary.
 [[sample]]
-prompt = "inkfinity_anim style animation of an original lanky youth in an olive coat and long mustard scarf walking over foggy green hills, painterly stop-motion miniature diorama, matte gouache texture, no hard outlines, muted moss green olive and fog grey palette, diffuse overcast light, atmospheric fog, slow camera push-in, consistent character identity"
+prompt = "inkfinity_anim style, detailed 2D painterly storybook animation, original dark guardian sheepdog with amber eyes beside cream lamb and flock in winter fog, matte gouache miniature feel, fine ink contours, detailed fur/wool, muted fog palette, mustard accent, consistent identity"
 width = 480
 height = 854
 num_frames = 49
 seed = 42
 
 [[sample]]
-prompt = "inkfinity_anim style animation of an original gaunt villager holding a slate-blue ball beside a dry-stone wall, painterly stop-motion miniature diorama, matte gouache texture, no hard outlines, muted moss green olive and fog grey palette, mustard-ochre accent, diffuse overcast light, atmospheric fog, gentle tracking camera, consistent character identity"
+prompt = "inkfinity_anim style, detailed 2D painterly storybook animation, original dark guardian sheepdog with amber eyes beside cream lamb and flock in winter fog, matte gouache miniature feel, fine ink contours, detailed fur/wool, muted fog palette, mustard accent, consistent identity"
 width = 480
 height = 854
 num_frames = 49

@@ -4,7 +4,7 @@
 
 The model learns from pairs: **real video in → same scene in target animation style out**. Pair quality decides model quality. Rights decide whether the model can be sold. Both are non-negotiable.
 
-Specialization rule (see `SPECIALIZATION.md`): the dataset teaches exactly one conversion into exactly one style — the painterly stop-motion miniature-diorama style locked in `STYLE_TARGET.md`. No clip in any split may teach a second style. Repeated training rounds reuse this dataset after failure-driven fixes; they never widen its scope.
+Specialization rule (see `SPECIALIZATION.md`): the dataset teaches exactly one conversion into exactly one style — the merged painterly storybook style locked in `STYLE_TARGET.md`. No clip in any split may teach a second style. Repeated training rounds reuse this dataset after failure-driven fixes; they never widen its scope.
 
 ## What We Never Train On
 
@@ -93,3 +93,8 @@ dataset/
 ## Repeated Rounds, Same Dataset Scope
 
 Training runs multiple times on this one job: round 1 train → evaluate on unseen clips → fix dataset (remove off-style/failing pairs, add pairs for failing shot types, repair captions) → round 2 train → evaluate on the same golden set. Dataset versions are numbered (`dataset_v1`, `dataset_v2`, ...) with a changelog of what was removed/added and why. Scope never changes between versions: same style, same trigger, same descriptors.
+
+
+## Merged-style update 2026-12-28
+
+Both reels same family. Round-1 clay clips: partial foundation, filtered (keep fog/castle/closeup consistent clips; reject bright/chibi/identity-varying). New batches: guardian animal closeup, flock, lamb/small animal, human/animal bond, landscape, night guard, fear/trust faces, crowd, aerial, hands/paws. Trigger stays `inkfinity_anim`. Visual only; preserve source audio.

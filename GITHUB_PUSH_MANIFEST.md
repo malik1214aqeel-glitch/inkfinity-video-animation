@@ -52,3 +52,5 @@ The included `.gitignore` enforces these exclusions.
 3. Set `REPO_URL = "https://github.com/malik1214aqeel-glitch/inkfinity-video-animation.git"`.
 4. Flip flags one stage at a time: clone → check → install → download → smoke → dataset (`RUN_DATASET`, batch 2 start-index 21) → validate (`RUN_VALIDATION`, exact `--dataset ... --strict`) → LoRA smoke (`RUN_LORA`, 5 steps) → LoRA round 1.
 5. Commit versions (Save & Run All) so output files persist; keep heartbeat prints in long cells — silent cells >4s fail Kaggle commit with `CellTimeoutError` (proven 2026-12-28).
+
+Merged style 2026-12-28: trigger `inkfinity_anim` unchanged; round-1 clay clips filtered foundation; new batches detailed 2D animal storybook. Push list unchanged (25 files).

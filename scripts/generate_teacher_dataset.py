@@ -1,52 +1,19 @@
 #!/usr/bin/env python3
-"""Generate teacher dataset clips for Inkfinity AniConvert (batch 1/2+).
+"""Generate teacher dataset clips for Inkfinity AniConvert (merged style).
 
-Dry-run by default: prints the exact plan/prompts and writes/downloads
-nothing. Pass --run inside a Kaggle GPU T4 session to generate clips with
-pretrained FastWan2.1-T2V-1.3B (Apache-2.0).
-
-Why this script exists: the committed Kaggle smoke (Version 4,
-"Inkfinity AniConvert smoke committed", 377.2s) scored 6/10 against
-STYLE_TARGET.md. It proved the clay-puppet miniature-diorama family,
-huge dark glossy eyes, mustard scarf, olive robe, no hard outlines and
-consistent identity/scale, but it was too bright/saturated with a clear
-blue sky, had no overcast fog, looked smooth/polished 3D clay instead
-of matte gouache, and the character was chibi/round-headed instead of
-elongated. Every prompt below therefore pushes harder on muted palette,
-fog-grey overcast sky, rough matte gouache texture and elongated lanky
-proportions, and the negative prompt names the smoke's failure modes.
-
-One job only (SPECIALIZATION.md): every clip is an original subject in
-the single locked style. No reference-reel characters, scenes or story.
-
-Kaggle lessons baked in:
-  * Weights -> ephemeral /tmp/models via snapshot_download (29.2GB
-    FastWan exceeds 21.0GB /kaggle/working); clips/captions/manifest
-    -> /kaggle/working/dataset_round1.
-  * enable_model_cpu_offload() + VAE tiling/slicing (pipe.to("cuda")
-    OOMs on T4).
-  * Heartbeat print+flush every 2s during silent download/load/
-    generation. Kaggle commit Version 3 died with CellTimeoutError
-    (IOPub silent >4s during download); heartbeat/flush fixed it and
-    Version 4 committed successfully.
-  * Resume: existing non-empty clips are skipped, so a stopped session
-    can continue without re-burning GPU on finished clips.
-
-Dataset round 1 verified on Kaggle 2026-12-28 (Version 5): 20 clips
-448x832, 49 frames, contact sheet scored 6.5/10. Remaining gaps: bright
-saturated green/blue still present, limited fog/gouache, character
-identity varies between clips, proportions still chibi. Batch 2 therefore
-uses even stronger muted fog-grey / matte-gouache / elongated prompts,
-a fixed character description repeated verbatim in every prompt, and
-negatives naming bright/saturated/blue/chibi failure modes.
+Merged painterly storybook target (STYLE_TARGET.md): matte gouache
+miniature feel + detailed 2D illustration, fine ink contours, detailed
+fur/wool, emotional animal/human close-ups, flock/crowd, fog muted
+palette. Trigger stays inkfinity_anim so round-1 clay clips remain a
+partial foundation after filtering; new batches emphasize detailed 2D
+animal storybook. Visual only, original subjects, no copied reference
+characters/scenes/text. Dry-run default; --run on Kaggle GPU T4.
+Heartbeat, resume/skip, weights to /tmp/models, CPU offload + VAE
+tiling/slicing, captions/manifest, strict validation after batch.
 
 Examples:
-  python3 scripts/generate_teacher_dataset.py            # dry-run plan
-  python3 scripts/generate_teacher_dataset.py --count 20 # dry-run plan
-  # Batch 2 (continues numbering/shot cycle after round 1):
-  python3 scripts/generate_teacher_dataset.py --count 20 \
-      --start-index 21 --seed-base 2000 \
-      --output-dir /kaggle/working/dataset_round2 --run
+  python3 scripts/generate_teacher_dataset.py
+  python3 scripts/generate_teacher_dataset.py --count 20 --start-index 21 --seed-base 2000 --output-dir /kaggle/working/dataset_round2 --run
 """
 
 from __future__ import annotations
@@ -67,107 +34,94 @@ RIGHTS = "teacher-generated-original"
 # mute the palette, kill the blue sky, add fog, roughen the surface,
 # elongate the character. Trigger word first, always.
 STYLE_CORE = (
-    "inkfinity_anim style, vertical 9:16 painterly stop-motion storybook "
-    "animation, 2.5D clay-puppet miniature diorama, coarse rough matte "
-    "gouache paint texture, visible dry brushstrokes, pigment grain and "
-    "uneven hand-painted surface everywhere, hand-painted wobbly edges, "
-    "no hard outlines, almost monochrome heavily muted desaturated "
-    "fog-grey palette, dull grey-green and olive only, grass dull "
-    "olive-grey never bright green, plain fog grey-white overcast sky "
-    "with no blue anywhere in the frame, thick atmospheric fog and haze "
-    "covering half the frame, distant hills fading into grey fog, "
-    "diffuse overcast lighting, soft shadows, shallow depth of field, "
-    "blurred foreground, melancholic European folk-tale mood, the same "
-    "original character in every clip: tall lanky adult with elongated "
-    "proportions, small head on a long thin body, long thin limbs, long "
-    "pale face and long nose, huge dark glossy eyes with droopy "
-    "eyelids, tiny mouth, spiky black sculpted hair, muted olive-brown "
-    "robe, mustard-ochre scarf, simplified rolling hills, round "
-    "stylized trees, dry-stone walls, grey gothic castle lost in fog, "
-    "cinematic scale contrast, smooth filmic motion with slight "
-    "stop-motion texture boil, identical character identity, face, "
-    "hair, robe and scarf in every frame, consistent object scale"
+    "inkfinity_anim style, vertical 9:16 painterly storybook animation, "
+    "detailed 2D illustration with matte gouache miniature-diorama feel, "
+    "soft watercolor washes, pigment grain, visible dry brushstrokes, "
+    "fine delicate ink contours, detailed fur and wool strands, "
+    "emotional animal and human close-ups, flock and crowd scenes, "
+    "muted winter fog palette of fog grey charcoal pale cream dull "
+    "olive slate blue-grey, one warm mustard amber accent, diffuse "
+    "overcast light, atmospheric fog, soft shadows, shallow depth of "
+    "field, blurred foreground, melancholic folk-tale mood, cinematic "
+    "poster composition, scale contrast, the same original guardian "
+    "animal in every animal clip: large dark charcoal sheepdog with "
+    "amber eyes, grey muzzle, one torn ear, consistent markings, "
+    "identical face and fur pattern in every frame, consistent "
+    "character identity and object scale, smooth filmic motion with "
+    "slight painterly texture boil"
 )
 
 NEGATIVE_PROMPT = (
     "anime, Pixar, glossy 3D render, photorealistic, live action, clean "
-    "vector illustration, hard ink outlines, bright colors, saturated "
-    "colors, vivid green, emerald grass, lush green hills, blue sky, "
-    "blue anywhere, turquoise, sunny daylight, cheerful colors, smooth "
-    "polished 3D clay, glossy plastic surface, clean CGI render, chibi, "
-    "round head, big head, cute baby face, baby proportions, short "
-    "stubby body, short legs, different character, changing face, "
-    "changing hair, changing clothes, modern clothing, text, subtitles, "
-    "watermark, logo, extra fingers, distorted faces, melted crowd "
-    "faces, changing character design, changing object size, flicker, "
-    "morphing anatomy"
+    "vector illustration, thick cartoon outlines, bright colors, "
+    "saturated colors, vivid green, blue sky, sunny cheerful palette, "
+    "polished plastic clay, glossy CGI surface, chibi, round head, "
+    "changing face, changing markings, changing fur pattern, changing "
+    "clothes, modern clothing, text, subtitles, watermark, logo, extra "
+    "limbs, extra fingers, distorted animal anatomy, melted flock "
+    "faces, melted crowd faces, changing character design, changing "
+    "object size, flicker, morphing anatomy"
 )
 
-# The 9 sampled shot types from STYLE_TARGET.md, original subjects only.
+# The 10 merged-style shot types shot types from STYLE_TARGET.md, original subjects only.
 # (slug, subject/action, setting, camera)
 SHOT_TYPES = [
-    ("aerial_tiny_figure",
-     "the lanky character walking alone carrying a small slate-grey lantern",
-     "vast foggy rolling moss-green hills with a winding dirt path and "
-     "one round tree",
-     "extreme aerial top-down shot, tiny figure in a huge landscape, "
-     "slow drift"),
-    ("face_closeup_scarf",
-     "the lanky character's long pale face turning slowly toward camera, "
-     "mustard-ochre scarf lifting in the wind",
-     "fog-grey hillside soft and blurred behind",
-     "extreme face close-up, shallow depth of field, gentle push-in"),
-    ("hands_round_object",
-     "long thin hands carefully holding a smooth round slate-grey stone "
-     "orb",
-     "muted olive hills and dry-stone wall behind, fog in the valley",
-     "extreme close-up on hands and orb, slow tilt up"),
-    ("tracking_rolling_object",
-     "the lanky character hurrying beside a large round stone ball "
-     "rolling down a path, scarf trailing",
-     "foggy hillside path with round trees and a dry-stone wall",
-     "tracking shot alongside the rolling ball, strong motion blur"),
-    ("topdown_stone_wall",
-     "the lanky character walking along a long dry-stone wall crossing "
-     "dull green grass",
-     "top-down miniature landscape, fog patches over the field",
-     "top-down aerial shot following the wall line"),
-    ("fearful_face_stone",
-     "the lanky character's fearful face pressed near a rough stone "
-     "wall, huge dark eyes glancing sideways",
-     "grey stone texture filling the background, cold fog light",
-     "tight face close-up, slight handheld sway"),
-    ("castle_in_fog",
-     "the tiny lanky character approaching a grey gothic castle with "
-     "steep roofs and small dark windows",
-     "castle half-lost in thick fog above muted hills",
-     "wide low shot, character small against the castle, slow push-in"),
-    ("foggy_hill_crowd",
-     "a small crowd of gaunt elongated villagers in muted brown grey "
-     "and olive robes standing still in fog",
-     "foggy hilltop with round trees barely visible behind",
-     "medium wide shot, slow lateral drift, faces simple and stable"),
-    ("low_angle_crowd",
-     "gaunt elongated villagers raising thin arms toward a grey sky, "
-     "mustard scarf visible on one figure",
-     "open foggy hill under flat overcast grey-white sky",
-     "low-angle shot looking up at the crowd, slow rise"),
+    ("guardian_animal_closeup",
+     "the original dark charcoal guardian sheepdog face turning slowly toward camera, amber eyes emotional, detailed fur strands, grey muzzle, one torn ear",
+     "soft fog-grey hillside blurred behind, faint flock shapes in mist",
+     "extreme animal face close-up, shallow depth of field, gentle push-in"),
+    ("flock_in_fog",
+     "a flock of original cream sheep with detailed wool standing close around the dark guardian dog, faces calm and stable",
+     "muted winter pasture, fog, dry-stone wall behind",
+     "medium wide poster composition, slow lateral drift"),
+    ("lamb_small_animal",
+     "a small original cream lamb with a tiny brass bell looking up trustingly at the guardian dog",
+     "pale foggy grass, soft winter light, blurred sheep behind",
+     "low close-up at lamb height, gentle push-in"),
+    ("human_animal_bond",
+     "an original lanky shepherd in olive-brown robe and mustard scarf kneeling beside the guardian dog, hand resting gently on its head",
+     "foggy hill path, round trees, stone wall",
+     "medium close-up, slow orbit, emotional bond"),
+    ("landscape_hills_castle",
+     "tiny guardian dog and flock crossing vast muted olive hills toward a grey castle lost in fog",
+     "rolling hills, winding path, dry-stone walls, winter fog",
+     "wide cinematic landscape, slow drift, scale contrast"),
+    ("night_guard",
+     "the guardian dog sitting awake at night beside sleeping sheep, amber eyes watching darkness, breath mist in cold air",
+     "deep slate-blue night, fog, faint moonlit stone wall",
+     "low medium shot, very slow push-in, quiet tension"),
+    ("fear_trust_faces",
+     "close faces of a fearful young sheep and the calm guardian dog side by side, trust replacing fear",
+     "soft grey fog background, detailed wool and fur",
+     "tight two-face close-up, shallow depth of field"),
+    ("crowd_villagers_flock",
+     "original gaunt villagers in muted robes and a sheep flock gathered on a foggy hill, guardian dog in front",
+     "hilltop, round trees barely visible, overcast grey sky",
+     "medium wide shot, slow lateral drift, stable faces"),
+    ("aerial_tiny_flock",
+     "tiny flock and guardian dog moving as one shape across a huge foggy valley",
+     "aerial miniature landscape, winding path, stone walls, mist patches",
+     "extreme aerial top-down shot, slow drift, scale contrast"),
+    ("hands_paws",
+     "weathered human hands gently holding the guardian dog paw beside a lamb hoof in pale grass",
+     "muted winter pasture soft and blurred behind",
+     "extreme close-up on hands and paws, slow tilt up"),
 ]
 
 # Small original variations so repeated shot types (count > 9) differ
 # without leaving the locked style.
 VARIATIONS = [
-    "early morning fog, lantern unlit",
-    "wind moving the scarf and grass",
-    "thin drizzle haze, wet stone sheen only on the wall",
+    "early morning winter fog, breath mist",
+    "wind moving fur, wool and grass",
+    "thin drizzle haze, damp wool and stone",
     "dusk-grey light, colder palette",
-    "fog thinning for a moment then closing again",
+    "fog thinning then closing again, colder light",
 ]
 
 
 def clip_plan(count: int, seed_base: int,
               start_index: int = 1) -> list[dict]:
-    """Deterministic plan: cycle the 9 shot types, vary seed/setting.
+    """Deterministic plan: cycle the 10 shot types, vary seed/setting.
 
     start_index continues global numbering for later batches (batch 2:
     --start-index 21), so file names, shot-type cycle and variations

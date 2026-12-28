@@ -2,7 +2,7 @@
 
 I am Aqeel Hussain, a senior software engineer with 4 years of experience building AI, data, and backend systems. This is my Inkfinity project to train a specialized video-to-animation model that converts real video into one consistent animation style, instead of trying to build a general video model that does everything poorly.
 
-The style target is the second reference reel only: [@tudormorari.ai](https://www.instagram.com/reel/DhVFDyPIQq2/), captioned “animation inside Kling 4.5”. I am using that reel as a visual style reference, not as training data. I will not download it, copy its characters, or train on the creator's work. The exact style is locked in `STYLE_TARGET.md`: vertical 2.5D painterly stop-motion / clay-puppet miniature diorama, matte gouache, no hard outlines, muted moss/olive/fog grey, mustard accent, overcast fog, elongated characters with huge dark eyes, cinematic scale contrast.
+The style target merges both reference reels as one family (Sir correction 2026-12-28): [@tudormorari.ai](https://www.instagram.com/reel/DhVFDyPIQq2/) matte gouache miniature feel + [@nexus.techai](https://www.instagram.com/reel/DhbEoQftIZL/) detailed 2D storybook illustration. References only, never training data, no copied characters/scenes/text. Locked in `STYLE_TARGET.md`: detailed 2D painterly storybook, fine ink contours, detailed fur/wool, emotional animal/human close-ups, flock/crowd, fog muted winter palette, mustard accent, cinematic poster composition. Visual conversion only; source voice/music preserved untouched.
 
 ## Specialization Rule — One Job Only
 
@@ -10,7 +10,7 @@ My rule for this product, in my own words: make it specialized only on this anim
 
 That means:
 
-- **One job:** real video in, this single painterly stop-motion miniature-diorama style out. Nothing else.
+- **One job:** real video in, this single merged painterly storybook style out. Nothing else.
 - **No multi-style support:** no anime mode, no Pixar/3D mode, no cartoon mode, no general animation modes. A second style would be a separate specialized model, never a mode in this one.
 - **Pretrained models are only the starting base/teacher.** The product is my `inkfinity_anim` LoRA/control adapter trained on top of them for this one conversion.
 - **Trained multiple times:** train → evaluate on unseen clips → fix the dataset → train again, in repeated rounds inside the 30 GPU hours.
@@ -167,7 +167,7 @@ python3 scripts/validate_dataset.py --dataset /kaggle/working/dataset_round1 --s
 The notebook now runs that validation itself (`RUN_VALIDATION`, and
 automatically after a dataset batch) instead of only printing it.
 
-Batch 2 support in `scripts/generate_teacher_dataset.py`:
+Batch 2 support (merged style; round-1 clay clips = partial foundation after filtering, new batches emphasize detailed 2D animal storybook) in `scripts/generate_teacher_dataset.py`:
 `--start-index 21 --seed-base 2000 --output-dir
 /kaggle/working/dataset_round2` continues clip numbering and the
 9-shot cycle, with even stronger prompts — almost-monochrome muted

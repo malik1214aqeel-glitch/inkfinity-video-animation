@@ -6,7 +6,7 @@ instructs, and quality-checks.
 
 One-job scope (see `SPECIALIZATION.md`): the director only plans and QCs
 the single conversion into the locked `inkfinity_anim` painterly
-stop-motion miniature-diorama style. It never chooses or suggests another
+merged painterly storybook style: detailed 2D illustration, matte gouache miniature feel, fine ink contours, detailed fur/wool, emotional close-ups, flock/crowd, fog muted palette. Visual only; never plan voice/music changes, preserve source audio. It never chooses or suggests another
 style; there is only one.
 
 ## System Prompt

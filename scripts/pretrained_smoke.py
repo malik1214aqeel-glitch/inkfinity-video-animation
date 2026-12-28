@@ -26,7 +26,7 @@ FastWan generated /kaggle/working/output/pretrained_smoke.mp4 in 206.8s:
   3. pipe.to("cuda") CUDA-OOMs on T4; use enable_model_cpu_offload()
      plus VAE tiling/slicing.
 This smoke is pipeline proof only. Final model stays specialized to one
-job: video -> the single locked painterly stop-motion style, trained in
+job: video -> the single merged painterly storybook style, trained in
 repeated rounds (SPECIALIZATION.md).
 
 Examples:
@@ -51,27 +51,22 @@ MODELS = {
 
 # Default prompt = locked style target (STYLE_TARGET.md), original subject.
 DEFAULT_PROMPT = (
-    "inkfinity_anim style, vertical 9:16 painterly stop-motion storybook "
-    "animation, 2.5D clay-puppet miniature diorama, matte gouache texture, "
-    "soft sculpted forms, no hard outlines, wobbly hand-painted edges, "
-    "muted desaturated palette of moss green, olive, fog grey, charcoal "
-    "and pale cream, one mustard-ochre scarf accent, diffuse overcast "
-    "lighting, atmospheric fog, soft shadows, shallow depth of field, "
-    "melancholic European folk-tale mood, original lanky youth with "
-    "elongated proportions, long pale face, huge dark glossy eyes with "
-    "droopy eyelids, tiny mouth, spiky black sculpted hair, walking "
-    "across rolling green hills with a round stylized tree and dry-stone "
-    "wall, grey gothic castle in fog behind, cinematic scale contrast, "
-    "smooth filmic motion with slight stop-motion texture boil, "
-    "consistent character identity"
+    "inkfinity_anim style, vertical 9:16 painterly storybook animation, "
+    "detailed 2D illustration with matte gouache miniature feel, soft "
+    "watercolor washes, fine delicate ink contours, detailed fur and "
+    "wool, original dark guardian sheepdog with amber eyes beside a "
+    "cream lamb and flock in winter fog, muted fog grey charcoal pale "
+    "cream dull olive palette, warm mustard accent, diffuse overcast "
+    "light, atmospheric fog, cinematic poster composition, consistent "
+    "character identity and markings"
 )
 
 DEFAULT_NEGATIVE = (
-    "anime, Pixar, glossy 3D render, photorealistic, live action, clean "
-    "vector illustration, hard ink outlines, saturated colors, sunny blue "
-    "sky, modern clothing, text, subtitles, watermark, logo, extra "
-    "fingers, distorted faces, changing character design, flicker, "
-    "morphing anatomy"
+    "anime, Pixar, glossy 3D, photorealistic, clean vector, thick "
+    "cartoon outlines, bright saturated colors, blue sky, polished "
+    "plastic clay, chibi, changing face, changing markings, distorted "
+    "animal anatomy, melted flock faces, morphing, flicker, text, "
+    "watermark"
 )
 
 

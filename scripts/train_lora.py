@@ -8,7 +8,7 @@ GPU T4 session to train.
 Design (from package docs only: PRETRAINED_MODELS.md, configs/,
 STYLE_TARGET.md, SPECIALIZATION.md):
 
-* One job only: teach the single locked painterly stop-motion style.
+* One job only: teach the single merged painterly storybook style.
   Every training caption must contain the trigger ``inkfinity_anim``;
   clips without it are rejected before any GPU work.
 * Base transformer: the FastWan2.1-T2V-1.3B diffusers weights already
