@@ -1,0 +1,147 @@
+# Inkfinity AniConvert — Specialized Video-to-Animation Model
+
+I am Aqeel Hussain, a senior software engineer with 4 years of experience building AI, data, and backend systems. This is my Inkfinity project to train a specialized video-to-animation model that converts real video into one consistent animation style, instead of trying to build a general video model that does everything poorly.
+
+The style target is the second reference reel only: [@tudormorari.ai](https://www.instagram.com/reel/DhVFDyPIQq2/), captioned “animation inside Kling 4.5”. I am using that reel as a visual style reference, not as training data. I will not download it, copy its characters, or train on the creator's work. The exact style is locked in `STYLE_TARGET.md`: vertical 2.5D painterly stop-motion / clay-puppet miniature diorama, matte gouache, no hard outlines, muted moss/olive/fog grey, mustard accent, overcast fog, elongated characters with huge dark eyes, cinematic scale contrast.
+
+Fast route: I use already-trained models instead of training from scratch. Pretrained **Wan2.1-VACE-1.3B** (Apache-2.0) is the video-to-video conversion base, **FastWan2.1-T2V-1.3B** (Apache-2.0, 3-step distilled) generates teacher/preview clips fast, and I train only a small `inkfinity_anim` style LoRA. Full candidate table and license decisions: `PRETRAINED_MODELS.md`.
+
+## Goal
+
+Build a practical, sellable pipeline:
+
+```text
+Upload real video
+  -> ~1B vision-language director analyzes scenes, characters, motion, keyframes
+  -> depth / pose / edge controls lock structure and movement
+  -> Wan2.1-VACE-1.3B (pretrained conversion base) + my style LoRA
+  -> FastWan2.1 teacher clips for dataset generation and fast previews
+  -> deflicker, upscale, stitch, restore original audio
+  -> download finished animation
+```
+
+The business value is specialization. A general model must handle every prompt, style, camera move, and subject. My model only has to do one job well: real video in, one animation style out, with stable faces, clothes, background, and motion. That is how a 1.3B model can become useful without pretending to beat MiniMax H3 or Kling at everything.
+
+## Architecture
+
+### 1. Director model (~1B vision-language model)
+
+The director is the brain, not the painter. It does not generate the animation frames. It:
+
+- detects scene cuts and chunk boundaries
+- describes characters, clothes, objects, background, lighting, and camera movement
+- selects keyframes for style locking
+- writes the per-chunk style instruction for the video model
+- flags risky frames: fast motion, occluded faces, hands, text, hard cuts
+- runs QC on output chunks and marks retakes
+
+Candidate class: Qwen3.5 0.8B, InternVL 1B, SmolVLM2, or Qwen3-VL 2B if quality needs the extra size. The JSON contract lives in `director/`.
+
+### 2. Specialized video model (pretrained VACE/FastWan + style LoRA)
+
+I do not train a base model. **Wan2.1-VACE-1.3B** already does video-to-video editing with depth/pose control at 480p/81 frames, and **FastWan2.1-T2V-1.3B** generates teacher clips in 3 distilled steps (about 57s per 61-frame 448x832 clip on Kaggle T4 per its model card). Both are Apache-2.0, so the product can be sold. I train only a small style LoRA, so training fits the GPU budget and the style can be versioned, compared, and rolled back. See `PRETRAINED_MODELS.md` for the full candidate table, including models I avoid for license reasons.
+
+Starting point: `configs/wan_lora_config.toml` and `configs/dataset.toml` for diffusion-pipe style training. Paths in those files must be adjusted on Kaggle before the first run.
+
+### 3. Structure controls
+
+Style alone drifts. Depth, pose, and edge maps from the source video lock body position, camera movement, and scene layout while the LoRA changes the rendering style. Control strength is a tuning knob: too low and identity drifts, too high and the output stays too close to real video.
+
+### 4. Finishing
+
+- temporal deflicker / EbSynth-style propagation where needed
+- upscale after style conversion, not before, to save GPU
+- stitch chunks with 1–2 second overlaps
+- restore original audio exactly; never regenerate dialogue
+
+## 30-GPU-Hour Allocation Plan
+
+I have 30 hours of max GPU. I will spend them like an engineer, not like a gambler. Every hour must produce a checkpoint, a dataset, or a measured decision.
+
+Fast pretrained route — pretrained bases do the heavy lifting, so more hours go to style quality and evaluation, fewer to proving infrastructure:
+
+| Phase | Hours | Output |
+| --- | ---: | --- |
+| Pretrained smoke (FastWan + VACE) | 1 | Both bases download, fit T4, generate/convert one 33–49 frame vertical clip each |
+| Teacher dataset generation (FastWan) | 4 | Paired source → animation clips generated fast and filtered |
+| Style LoRA training round 1 | 8 | First `inkfinity_anim` LoRA at 480p-class buckets, checkpoints every N steps |
+| Evaluation + retakes | 3 | Held-out test clips scored, failure modes listed |
+| Style LoRA round 2 + control tuning | 8 | Improved LoRA, depth/pose control strength tuned on failures |
+| Final evaluation + packaging | 3 | Golden-set scoring, inference timing, sellable pipeline export |
+| Reserve | 3 | Failed runs, quota surprises, final export test |
+| **Total** | **30** | |
+
+Rules:
+
+- No training run starts without a validated dataset manifest.
+- No run exceeds one Kaggle session without checkpoint/resume proven.
+- Every run logs: dataset version, config, steps, loss, sample outputs, GPU hours used.
+- If round 1 fails the success criteria badly, I fix data before burning round 2 hours.
+
+## Kaggle T4 x2 Constraints
+
+- 2x T4, 16 GB VRAM each. Train on one GPU first; use the second for data prep/evaluation or data-parallel only if the trainer proves stable.
+- ~30 GPU hours/week quota, 12-hour max session. A session that dies without a checkpoint wastes quota.
+- ~29 GB RAM, ~20 GB saved working space. Model weights, dataset, and checkpoints must be budgeted. Keep only the best 2–3 checkpoints.
+- T4 has no bf16 tensor-core advantage like newer cards; expect fp16/fp8 paths and slower steps. Low resolution and short clips first: 416x240 / 480p-class, 33–81 frames.
+- Internet on Kaggle must be enabled for downloads, and downloads happen only when the run flag explicitly allows them.
+
+## Success Criteria
+
+Prototype passes if, on held-out real videos never used in training:
+
+1. A 5-second vertical clip converts into the target animation style recognizably.
+2. Same character identity, clothes, and background hold across the clip.
+3. Motion follows the source video; no frozen or melting movement.
+4. Flicker is low enough to watch without distraction.
+5. Faces and hands do not break in normal, non-extreme motion.
+6. Inference cost/time per 5 seconds is measured and low enough to sell as a service/API.
+7. The pipeline runs end to end from upload-style input to finished MP4 with audio.
+
+Stretch goal: 15-second chunk with scene-consistent style and a clean stitch.
+
+## Risks
+
+- **Dataset rights:** Training on scraped or copyrighted video creates legal and marketplace risk. I use only own, licensed, public-domain, synthetic, or rights-cleared teacher-generated pairs. See `DATASET_PLAN.md`.
+- **Style copying:** The reference reel defines a style direction, not characters, scenes, or assets to copy.
+- **Teacher cost:** Generating paired data with a paid API can eat the $100 budget. Generate small, filter hard, reuse everything.
+- **T4 limits:** 720p training will be slow and memory-tight. Prototype at low resolution, upscale output.
+- **Identity drift:** The most likely failure. Mitigated by keyframes, controls, director instructions, and QC retakes.
+- **Quota burn:** Long uncheckpointed runs are banned in this project.
+
+## GitHub → Kaggle Workflow
+
+GitHub is connected to Kaggle. Code lives in GitHub; GPU work happens in Kaggle; weights, datasets, and checkpoints never go in git.
+
+- Repo (to be created): `inkfinity-video-animation` under `malik1214aqeel-glitch`.
+  In the notebook this is the `REPO_URL` variable — set it once after repo creation:
+  `https://github.com/malik1214aqeel-glitch/inkfinity-video-animation.git`
+- Push only the text files listed in `GITHUB_PUSH_MANIFEST.md`.
+- In Kaggle: import/open `kaggle/inkfinity_video_animation.ipynb`, enable GPU T4 x2 + Internet, set `REPO_URL`, flip `ALLOW_CLONE = True` to clone/pull the repo into `/kaggle/working/inkfinity-video-animation`.
+- Flip flags one stage at a time: clone → environment check → install → download weights → one smoke clip. No auto-training by default.
+- Outputs and checkpoints save under `/kaggle/working/output` (the ~20GB saved space). Push code/config fixes back to GitHub after each session; never push weights, datasets, outputs, or secrets.
+
+## Exact Next Run Steps
+
+1. Create GitHub repo `inkfinity-video-animation`, push files in `GITHUB_PUSH_MANIFEST.md`, set `REPO_URL` in the notebook.
+2. Kaggle smoke: run `kaggle/inkfinity_video_animation.ipynb` stages in order; FastWan smoke first, then VACE conversion smoke on one own/licensed clip. Score both against `STYLE_TARGET.md`.
+3. Build the first paired dataset following `DATASET_PLAN.md` (FastWan teacher clips); validate it:
+   `python3 scripts/validate_dataset.py --dataset /path/to/dataset --manifest manifest.json`
+4. Generate captions from the template:
+   `python3 scripts/make_captions.py --dataset /path/to/dataset --style-file STYLE_TARGET.md`
+5. Train style LoRA round 1 via `kaggle/kaggle_train.py` safeguards; confirm checkpoint save + resume on a tiny subset first.
+6. Evaluate with `scripts/eval_report.py`, then decide round 2 from failures.
+
+## Package Contents
+
+- `STYLE_TARGET.md` — locked style sheet and prompt
+- `PRETRAINED_MODELS.md` — fast-route bases, licenses, use/avoid decisions
+- `DATASET_PLAN.md` — lawful paired-dataset strategy
+- `GITHUB_PUSH_MANIFEST.md` — exact text files to push to the GitHub repo
+- `configs/` — diffusion-pipe dataset + Wan LoRA starting configs
+- `scripts/` — pretrained smoke, dataset validation, captions, evaluation
+- `kaggle/` — GitHub→Kaggle notebook + training runner with safeguards
+- `director/` — ~1B director model prompts and JSON schemas
+- `TEST_REPORT.md` — local test results for this package
+
+— Inkfinity

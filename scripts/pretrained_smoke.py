@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+"""Pretrained smoke test for Inkfinity AniConvert (fast route).
+
+Dry-run by default: prints the exact plan and downloads nothing.
+Pass --run on a Kaggle T4 session to actually load a model and generate
+one short vertical clip.
+
+Models:
+  fastwan  FastVideo/FastWan2.1-T2V-1.3B-Diffusers (Apache-2.0)
+           3-step distilled Wan; text-to-video teacher/preview smoke.
+  vace     Wan-AI/Wan2.1-VACE-1.3B (Apache-2.0)
+           Video-to-video editing base; needs --input-video (own/licensed
+           clip only) for a real conversion smoke.
+
+Examples:
+  python3 scripts/pretrained_smoke.py                  # dry-run plan
+  python3 scripts/pretrained_smoke.py --model vace     # dry-run plan
+  python3 scripts/pretrained_smoke.py --run            # Kaggle only
+  python3 scripts/pretrained_smoke.py --model vace --run \
+      --input-video /kaggle/working/source.mp4 \
+      --output /kaggle/working/output/vace_smoke.mp4
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+MODELS = {
+    "fastwan": "FastVideo/FastWan2.1-T2V-1.3B-Diffusers",
+    "vace": "Wan-AI/Wan2.1-VACE-1.3B",
+}
+
+# Default prompt = locked style target (STYLE_TARGET.md), original subject.
+DEFAULT_PROMPT = (
+    "inkfinity_anim style, vertical 9:16 painterly stop-motion storybook "
+    "animation, 2.5D clay-puppet miniature diorama, matte gouache texture, "
+    "soft sculpted forms, no hard outlines, wobbly hand-painted edges, "
+    "muted desaturated palette of moss green, olive, fog grey, charcoal "
+    "and pale cream, one mustard-ochre scarf accent, diffuse overcast "
+    "lighting, atmospheric fog, soft shadows, shallow depth of field, "
+    "melancholic European folk-tale mood, original lanky youth with "
+    "elongated proportions, long pale face, huge dark glossy eyes with "
+    "droopy eyelids, tiny mouth, spiky black sculpted hair, walking "
+    "across rolling green hills with a round stylized tree and dry-stone "
+    "wall, grey gothic castle in fog behind, cinematic scale contrast, "
+    "smooth filmic motion with slight stop-motion texture boil, "
+    "consistent character identity"
+)
+
+DEFAULT_NEGATIVE = (
+    "anime, Pixar, glossy 3D render, photorealistic, live action, clean "
+    "vector illustration, hard ink outlines, saturated colors, sunny blue "
+    "sky, modern clothing, text, subtitles, watermark, logo, extra "
+    "fingers, distorted faces, changing character design, flicker, "
+    "morphing anatomy"
+)
+
+
+def parse_args() -> argparse.Namespace:
+    p = argparse.ArgumentParser(
+        description="Pretrained Wan smoke test (dry-run unless --run).",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
+    p.add_argument("--model", choices=sorted(MODELS), default="fastwan",
+                   help="fastwan = teacher/preview T2V; vace = conversion base")
+    p.add_argument("--run", action="store_true",
+                   help="actually load model and generate (Kaggle GPU only). "
+                        "Without this flag: dry-run, downloads nothing.")
+    p.add_argument("--prompt", default=DEFAULT_PROMPT,
+                   help="style prompt (default: locked STYLE_TARGET prompt)")
+    p.add_argument("--negative-prompt", default=DEFAULT_NEGATIVE)
+    p.add_argument("--input-video", type=Path, default=None,
+                   help="source clip for --model vace (own/licensed only)")
+    p.add_argument("--output", type=Path,
+                   default=Path("/kaggle/working/output/pretrained_smoke.mp4"),
+                   help="output MP4 path")
+    p.add_argument("--width", type=int, default=448,
+                   help="frame width; 448x832 vertical fits T4 smoke")
+    p.add_argument("--height", type=int, default=832)
+    p.add_argument("--frames", type=int, default=49,
+                   help="frame count; use 33 or 49 for smoke, 81 max class")
+    p.add_argument("--fps", type=int, default=16)
+    p.add_argument("--steps", type=int, default=None,
+                   help="denoising steps; default 3 for fastwan, 30 for vace")
+    p.add_argument("--guidance", type=float, default=None,
+                   help="guidance scale; default 1.0 fastwan, 5.0 vace")
+    p.add_argument("--seed", type=int, default=42)
+    return p.parse_args()
+
+
+def defaults_for(args: argparse.Namespace) -> tuple[int, float]:
+    steps = args.steps if args.steps is not None else (
+        3 if args.model == "fastwan" else 30)
+    guidance = args.guidance if args.guidance is not None else (
+        1.0 if args.model == "fastwan" else 5.0)
+    return steps, guidance
+
+
+def print_plan(args: argparse.Namespace) -> None:
+    steps, guidance = defaults_for(args)
+    print("=" * 64)
+    print("PRETRAINED SMOKE PLAN" + ("" if args.run else " (DRY-RUN)"))
+    print("=" * 64)
+    print(f"Model:      {args.model} -> {MODELS[args.model]} (Apache-2.0)")
+    print(f"Resolution: {args.width}x{args.height} vertical")
+    print(f"Frames:     {args.frames} @ {args.fps}fps "
+          f"(~{args.frames / args.fps:.1f}s)")
+    print(f"Steps:      {steps}   Guidance: {guidance}   Seed: {args.seed}")
+    print(f"Input:      {args.input_video or '(text-to-video, no input)'}")
+    print(f"Output:     {args.output}")
+    print(f"Prompt:     {args.prompt[:160]}...")
+    if args.model == "vace" and not args.input_video:
+        print("NOTE: vace conversion needs --input-video (own/licensed clip).")
+    if not args.run:
+        print("\nDry-run only: nothing downloaded, no GPU used.")
+        print("On Kaggle T4, re-run with --run to execute this plan.")
+
+
+def load_frames(path: Path, width: int, height: int, max_frames: int):
+    """Load source frames for VACE using imageio if available."""
+    try:
+        import imageio.v3 as iio
+    except ImportError:
+        raise SystemExit(
+            "imageio is required to read --input-video. On Kaggle run: "
+            "pip install imageio imageio-ffmpeg")
+    from PIL import Image
+
+    frames = []
+    for frame in iio.imiter(path):
+        img = Image.fromarray(frame).convert("RGB").resize((width, height))
+        frames.append(img)
+        if len(frames) >= max_frames:
+            break
+    if not frames:
+        raise SystemExit(f"No frames read from {path}")
+    return frames
+
+
+def run_generation(args: argparse.Namespace) -> None:
+    try:
+        import torch
+    except ImportError:
+        raise SystemExit(
+            "PyTorch is not installed in this environment. Run --run only "
+            "inside a Kaggle GPU session (T4 x2) or another CUDA machine.")
+    if not torch.cuda.is_available():
+        raise SystemExit(
+            "CUDA GPU not available. Enable the Kaggle GPU accelerator "
+            "(T4 x2) before using --run; dry-run works anywhere.")
+    try:
+        import diffusers  # noqa: F401
+    except ImportError:
+        raise SystemExit(
+            "diffusers is not installed. On Kaggle run: "
+            "pip install -U diffusers transformers accelerate imageio "
+            "imageio-ffmpeg")
+
+    steps, guidance = defaults_for(args)
+    generator = torch.Generator(device="cuda").manual_seed(args.seed)
+    repo = MODELS[args.model]
+    print(f"Loading {repo} ... (first run downloads weights; reuse after)")
+
+    if args.model == "fastwan":
+        from diffusers import WanPipeline
+        from diffusers.utils import export_to_video
+
+        pipe = WanPipeline.from_pretrained(repo, torch_dtype=torch.float16)
+        pipe.to("cuda")
+        result = pipe(
+            prompt=args.prompt,
+            negative_prompt=args.negative_prompt,
+            width=args.width,
+            height=args.height,
+            num_frames=args.frames,
+            num_inference_steps=steps,
+            guidance_scale=guidance,
+            generator=generator,
+        )
+        frames = result.frames[0]
+    else:  # vace
+        if not args.input_video:
+            raise SystemExit(
+                "--model vace --run needs --input-video (own/licensed clip).")
+        if not args.input_video.exists():
+            raise SystemExit(f"Input video not found: {args.input_video}")
+        try:
+            from diffusers import WanVACEPipeline
+        except ImportError:
+            raise SystemExit(
+                "This diffusers build has no WanVACEPipeline. Upgrade on "
+                "Kaggle: pip install -U diffusers, then retry. Do not burn "
+                "quota retrying blindly.")
+        from diffusers.utils import export_to_video
+
+        source_frames = load_frames(
+            args.input_video, args.width, args.height, args.frames)
+        pipe = WanVACEPipeline.from_pretrained(
+            repo, torch_dtype=torch.float16)
+        pipe.to("cuda")
+        result = pipe(
+            prompt=args.prompt,
+            negative_prompt=args.negative_prompt,
+            video=source_frames,
+            width=args.width,
+            height=args.height,
+            num_frames=len(source_frames),
+            num_inference_steps=steps,
+            guidance_scale=guidance,
+            generator=generator,
+        )
+        frames = result.frames[0]
+
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    export_to_video(frames, str(args.output), fps=args.fps)
+    print(f"Saved smoke clip: {args.output}")
+    print("Next: score it against STYLE_TARGET.md, log GPU minutes used, "
+          "then decide dataset generation. Stop the session when done; "
+          "idle GPU burns quota.")
+
+
+def main() -> int:
+    args = parse_args()
+    if args.frames not in (33, 49, 61, 81):
+        print(f"WARNING: --frames {args.frames} is outside the tested "
+              "smoke sizes (33/49/61/81). Wan models prefer 4n+1 frames.")
+    print_plan(args)
+    if args.run:
+        run_generation(args)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

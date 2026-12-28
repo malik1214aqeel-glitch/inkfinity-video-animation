@@ -1,0 +1,104 @@
+# Test Report — Local Package Verification
+
+Date: 2026-12-28
+Environment: local VM, Python 3.12.3, ffmpeg/ffprobe available, no GPU.
+No money spent, no accounts used, no model weights downloaded, no
+Instagram content downloaded.
+
+## Fixture
+
+Tiny synthetic dataset under `tests/fixture/train/` generated locally with
+ffmpeg lavfi (no copyrighted media):
+
+- `clip_0001.mp4` — 2s test pattern, 240x426, 16fps, with valid caption
+- `clip_0002.mp4` — 2s color bars, no caption initially, CSV row provided
+- `clip_0003_duplicate.mp4` — exact copy of clip_0001, to test duplicate detection
+- `tests/fixture/captions.csv` — subject/action/setting/camera for clip_0002
+
+## Results
+
+### scripts/validate_dataset.py — PASS
+- Before captions: found 3 videos, 6.0s total duration via ffprobe,
+  2 missing captions, 1 exact duplicate (`clip_0003_duplicate.mp4` ==
+  `clip_0001.mp4`), manifest JSON written.
+- After captions: 0 missing captions, duplicate still detected.
+- `--strict` correctly exits 1 while the duplicate exists.
+
+### scripts/make_captions.py — PASS
+- `--dry-run` printed planned writes without writing.
+- Real run wrote 2 captions, skipped 1 existing, used CSV fields for
+  clip_0002, fell back to generic template for the duplicate and warned
+  that generic captions need refinement before training.
+- All generated captions start with trigger word `inkfinity_anim`.
+
+### scripts/eval_report.py — PASS
+- Generated `tests/EVAL_lora_smoke_v0.md` listing 3 fixture clips with
+  the 7-criterion scoring rubric. No scores invented.
+
+### kaggle/kaggle_train.py safe mode — PASS
+- Ran locally with default flags: environment check printed, GPU absence
+  warned, quota rules printed.
+- `ALLOW_DOWNLOADS=False` skipped clone/install/download.
+- `RUN_TRAINING=False` skipped training. Nothing downloaded or trained.
+
+### Configs and schemas — PASS
+- `configs/dataset.toml` and `configs/wan_lora_config.toml` parse as TOML.
+- `director/director_schema.json`, `director/example_output.json`, and
+  fixture `manifest.json` parse as JSON.
+- Director example style instruction starts with `inkfinity_anim`.
+- All Python files compile (`py_compile`) and scripts are executable.
+
+## Not Tested (requires Kaggle GPU session)
+
+- diffusion-pipe installation and Wan2.1 1.3B weight download.
+- Actual LoRA training steps, VRAM fit on T4 16GB, seconds/step.
+- Checkpoint save/resume inside a real Kaggle session.
+- Director model inference and JSON reliability.
+- Any style quality: STYLE_TARGET.md fields await browser frame inspection.
+
+## Blockers
+
+1. `STYLE_TARGET.md` visual fields are pending the separate browser
+   inspection of the second reel. No visual details were assumed.
+2. No paired dataset exists yet; DATASET_PLAN.md defines how to build one
+   lawfully. Training must not start on unvalidated or unlicensed data.
+3. Kaggle paths in configs are placeholders to adjust in the notebook.
+
+## Update 2026-12-28 — Fast Pretrained Route + GitHub→Kaggle
+
+Sir's instruction: use already-trained models for fast work; GitHub connected
+to Kaggle. Package updated; still no weights downloaded, no GPU used locally.
+
+### Added
+- `PRETRAINED_MODELS.md` — candidate table with exact Hugging Face IDs,
+  licenses, use/avoid decisions: Wan2.1-VACE-1.3B conversion base +
+  FastWan2.1 teacher/preview + small style LoRA + 1B director. CC BY-NC anime
+  LoRA avoided; LTX claymation LoRA marked verify-before-use; Softbox-1.3B
+  benchmark-only.
+- `kaggle/inkfinity_video_animation.ipynb` — 8 cells: REPO_URL config,
+  clone/pull, GPU/RAM/disk/quota check, pinned-ish install behind flag,
+  weight download behind flag, one 49-frame vertical smoke, save/stop rules.
+  No secrets, no auto-training by default.
+- `scripts/pretrained_smoke.py` — dry-run default, explicit `--run`,
+  `--model {fastwan,vace}`, STYLE_TARGET default prompt, T4-sized
+  448x832 / 33–81 frames, clear errors when torch/diffusers/CUDA missing.
+- `GITHUB_PUSH_MANIFEST.md` + `.gitignore` — exact text files to push to repo
+  `inkfinity-video-animation`; binary fixtures, generated manifests/evals,
+  weights, datasets, outputs, and secrets excluded.
+- README updated: fast-route architecture, 30h allocation (1 smoke / 4 teacher
+  dataset / 8 LoRA R1 / 3 eval / 8 LoRA R2+control / 3 final / 3 reserve),
+  GitHub→Kaggle workflow with REPO_URL placeholder.
+
+### New test results — PASS
+- `pretrained_smoke.py --help` works; dry-run (fastwan, 49f) and dry-run
+  (vace, 33f) print correct plans, download nothing, warn vace needs input.
+- `pretrained_smoke.py --run` locally exits with clear PyTorch-missing error;
+  no download attempted.
+- Notebook JSON valid (nbformat 4, 8 cells); all code cells compile.
+- TOML configs and director JSON still parse; all Python compiles.
+- STYLE_TARGET.md is now filled from browser frame inspection (blocker 1
+  from the earlier report is resolved).
+
+### Still requires Kaggle
+- FastWan/VACE weight download, VRAM fit, real smoke generation/conversion,
+  seconds-per-clip measurement, LoRA training, checkpoint/resume.

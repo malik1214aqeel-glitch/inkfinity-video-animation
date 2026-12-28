@@ -1,0 +1,72 @@
+# Wan2.1 T2V 1.3B LoRA training config (diffusion-pipe style).
+# Starting point for Kaggle T4 16GB. ADJUST ALL PATHS before running.
+# Smoke-test on a tiny subset first and prove checkpoint save + resume
+# before spending real GPU quota.
+
+output_dir = "/kaggle/working/output/inkfinity_anim_lora"
+dataset = "configs/dataset.toml"
+
+# Training length: tune after smoke test measures seconds/step.
+# Prototype target: roughly 1,500-3,000 steps depending on dataset size.
+epochs = 10
+micro_batch_size_per_gpu = 1
+pipeline_stages = 1
+gradient_accumulation_steps = 4
+gradient_clipping = 1.0
+warmup_steps = 50
+
+# Checkpoint often: Kaggle sessions die at 12h and quota is precious.
+# Keep only the best few checkpoints; saved working space is ~20GB.
+save_every_n_epochs = 1
+checkpoint_every_n_minutes = 30
+keep_last_n_checkpoints = 3
+
+# T4 notes: no useful bf16 speed advantage; fp16 path, fp8 transformer
+# weights where the trainer supports them to fit 16GB VRAM.
+mixed_precision = "fp16"
+transformer_dtype = "float8"
+
+# Activation checkpointing trades speed for memory; required on T4.
+activation_checkpointing = true
+compile = false
+
+[model]
+type = "wan"
+# ADJUST: local path to Wan2.1-T2V-1.3B weights downloaded on Kaggle.
+ckpt_path = "/kaggle/working/models/Wan2.1-T2V-1.3B"
+dtype = "bfloat16"
+# fp8 transformer for T4 memory headroom.
+transformer_dtype = "float8"
+timestep_sample_method = "logit_normal"
+
+[adapter]
+type = "lora"
+rank = 32
+alpha = 32
+# Style LoRA: attention layers carry most style signal.
+# Widen only if round 1 underfits and memory allows.
+target_modules = ["q", "k", "v", "o", "ffn.0", "ffn.2"]
+dtype = "bfloat16"
+
+[optimizer]
+type = "adamw_optimi"
+lr = 1e-4
+betas = [0.9, 0.99]
+weight_decay = 0.01
+eps = 1e-8
+
+# Sampling during training: fixed prompts, fixed seed, honest comparison.
+# ADJUST prompts after STYLE_TARGET.md is filled from frame inspection.
+[[sample]]
+prompt = "inkfinity_anim style animation of a young man in a blue jacket walking through a city street, smiling, soft daylight, slow camera push-in"
+width = 480
+height = 854
+num_frames = 49
+seed = 42
+
+[[sample]]
+prompt = "inkfinity_anim style animation of a girl with curly hair drinking coffee in a cozy cafe, warm light, gentle camera movement"
+width = 480
+height = 854
+num_frames = 49
+seed = 43

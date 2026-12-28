@@ -1,0 +1,24 @@
+# diffusion-pipe style dataset config for Wan2.1 1.3B style LoRA.
+# ADJUST PATHS on Kaggle before running. Validate the dataset first:
+#   python3 scripts/validate_dataset.py --dataset /kaggle/working/dataset --manifest manifest.json
+
+# Low-resolution buckets first: T4 16GB cannot train 720p video LoRA comfortably.
+# Vertical 9:16 is primary because the target style is short-form vertical video.
+resolutions = [416, 480]
+frame_buckets = [33, 49, 65, 81]
+
+# Keep aspect-ratio bucketing so vertical clips are not squashed.
+enable_ar_bucket = true
+min_ar = 0.4
+max_ar = 2.5
+num_ar_buckets = 7
+
+[[directory]]
+# ADJUST: path to training pairs (mp4 + same-name .txt caption per clip)
+path = "/kaggle/working/dataset/train"
+num_repeats = 1
+
+# Optional second directory for validation clips (not trained on).
+# [[directory]]
+# path = "/kaggle/working/dataset/val"
+# num_repeats = 1

@@ -1,0 +1,86 @@
+# Pretrained Models — Fast Route
+
+Sir's instruction: use already-trained models for fast work. I am not training a
+video model from scratch. I take a strong pretrained conversion base, generate
+teacher pairs fast with a distilled model, and train only a small style LoRA
+for my one target style. That is how 30 GPU hours becomes a product instead of
+a research project.
+
+Target style (locked in `STYLE_TARGET.md`): vertical 2.5D painterly
+stop-motion / clay-puppet miniature diorama, matte gouache texture, no hard
+outlines, muted moss/olive/fog-grey palette, mustard-ochre accent, overcast
+fog, elongated characters with huge dark eyes, cinematic aerial/close-up
+scale contrast, hard cuts.
+
+## Fast-Work Architecture
+
+```text
+Upload real video
+  -> ~1B director model: scene cuts, character lock, keyframes, instructions, QC
+  -> Wan2.1-VACE-1.3B (pretrained video-to-video editing base)
+       + depth / pose / edge control from source video
+       + my small inkfinity_anim style LoRA (only thing I train)
+  -> deflicker, upscale, stitch chunks, restore original audio
+  -> finished animation
+
+FastWan2.1 (3-step distilled) = teacher/dataset generation + fast previews
+```
+
+Why this is fast:
+
+- VACE already knows video-to-video editing, reference-to-video, and
+  depth/pose control. I do not teach conversion; I only teach style.
+- FastWan generates a 61-frame 448x832 clip in about 57 seconds on a Kaggle
+  T4 (model-card measurement), so teacher pairs and previews are cheap.
+- A LoRA is tens of MB, trains in hours at 480p-class buckets, and can be
+  versioned/rolled back without touching the base model.
+
+## Candidate Table
+
+| Model | Hugging Face ID | License | Role in this project | Decision |
+| --- | --- | --- | --- | --- |
+| Wan2.1-VACE-1.3B | `Wan-AI/Wan2.1-VACE-1.3B` | Apache-2.0 | **Conversion base.** Video-to-video editing, reference-to-video, depth/pose control, 480p, 81 frames. Fits T4 16GB class. | **USE — main base** |
+| FastWan2.1-T2V-1.3B | `FastVideo/FastWan2.1-T2V-1.3B-Diffusers` | Apache-2.0 | **Teacher + previews.** 3-step distilled Wan; fast style clips for dataset pairs and iteration. ~57s per 61-frame 448x832 clip on Kaggle T4 (model card). | **USE — teacher/preview** |
+| Softbox-1.3B LoRA | `saideep77811/Softbox-1.3B` | Apache-2.0 | Bright clean 3D-animation LoRA for Wan2.1 1.3B. **Not the target style.** Useful only to smoke-test LoRA loading/inference plumbing on T4. | **BENCHMARK ONLY** |
+| Wan2.1 anime LoRA | `anyze/wan2.1-anime-lora` | CC BY-NC 4.0 | Anime style; non-commercial license. | **AVOID — cannot sell output/model** |
+| LTX claymation LoRA | (exact repo not verified) | **Not verified** | Claymation look is close in family to target style, but license was not verified in our check. | **VERIFY BEFORE ANY USE** |
+
+License rule: Apache-2.0 bases are safe for a sellable Inkfinity product.
+Anything CC BY-NC or unverified stays out of the commercial pipeline, no
+exceptions. Re-check the model card license at download time and record it in
+the dataset `RIGHTS.md`.
+
+## What I Train (and What I Do Not)
+
+Train only:
+
+1. `inkfinity_anim` style LoRA on Wan2.1 1.3B-class base, from lawful paired
+   clips (see `DATASET_PLAN.md`), trigger word `inkfinity_anim`.
+2. Director prompts/schema tuning for the ~1B instruction model (no weight
+   training needed for prototype; prompt + JSON contract in `director/`).
+
+Do not train:
+
+- No base video model from scratch.
+- No full fine-tune of VACE in round 1; LoRA first, measure, then decide.
+- No training on the reference reel or any creator's content.
+
+## Kaggle Fit
+
+- T4 x2, 16GB VRAM each; run inference/training on one GPU first.
+- ~30 GPU hours/week, 12h max session, ~29GB RAM, ~20GB saved working space.
+- Download each base once, reuse across sessions; keep best 2–3 checkpoints.
+- Smoke first: `scripts/pretrained_smoke.py` (dry-run default, `--run` on
+  Kaggle only) or `kaggle/inkfinity_video_animation.ipynb`.
+
+## Smoke Order on Kaggle
+
+1. FastWan text-to-video smoke: 49 frames, 448x832, style prompt. Proves
+   download, VRAM fit, generation speed, MP4 export.
+2. VACE conversion smoke: one short own/licensed source clip, 33–49 frames,
+   480p-class, style prompt + control. Proves the actual product path.
+3. Optional Softbox LoRA load test only if LoRA plumbing needs proving before
+   my own LoRA exists. Never ship Softbox style as the product style.
+4. Only then: teacher dataset generation, then LoRA training round 1.
+
+— Inkfinity

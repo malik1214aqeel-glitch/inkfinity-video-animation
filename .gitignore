@@ -1,0 +1,20 @@
+# Inkfinity AniConvert — never commit weights, data, outputs, or secrets
+*.mp4
+*.mov
+*.safetensors
+*.ckpt
+*.pt
+*.pth
+*.bin
+models/
+dataset/
+output/
+checkpoints/
+tests/fixture/manifest.json
+tests/EVAL_*.md
+__pycache__/
+*.pyc
+.env
+*token*
+*secret*
+*credentials*
