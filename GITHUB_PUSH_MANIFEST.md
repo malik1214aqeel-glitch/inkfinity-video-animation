@@ -24,6 +24,7 @@ kaggle/inkfinity_video_animation.ipynb
 kaggle/kaggle_train.py
 scripts/pretrained_smoke.py
 scripts/generate_teacher_dataset.py
+scripts/train_lora.py
 scripts/validate_dataset.py
 scripts/make_captions.py
 scripts/eval_report.py
@@ -49,5 +50,5 @@ The included `.gitignore` enforces these exclusions.
 1. In Kaggle, open/import `kaggle/inkfinity_video_animation.ipynb`.
 2. Enable GPU T4 x2 + Internet.
 3. Set `REPO_URL = "https://github.com/malik1214aqeel-glitch/inkfinity-video-animation.git"`.
-4. Flip flags one stage at a time: clone → check → install → download → smoke → dataset (`RUN_DATASET`).
+4. Flip flags one stage at a time: clone → check → install → download → smoke → dataset (`RUN_DATASET`, batch 2 start-index 21) → validate (`RUN_VALIDATION`, exact `--dataset ... --strict`) → LoRA smoke (`RUN_LORA`, 5 steps) → LoRA round 1.
 5. Commit versions (Save & Run All) so output files persist; keep heartbeat prints in long cells — silent cells >4s fail Kaggle commit with `CellTimeoutError` (proven 2026-12-28).

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate dataset round-1 teacher clips for Inkfinity AniConvert.
+"""Generate teacher dataset clips for Inkfinity AniConvert (batch 1/2+).
 
 Dry-run by default: prints the exact plan/prompts and writes/downloads
 nothing. Pass --run inside a Kaggle GPU T4 session to generate clips with
@@ -32,10 +32,21 @@ Kaggle lessons baked in:
   * Resume: existing non-empty clips are skipped, so a stopped session
     can continue without re-burning GPU on finished clips.
 
+Dataset round 1 verified on Kaggle 2026-12-28 (Version 5): 20 clips
+448x832, 49 frames, contact sheet scored 6.5/10. Remaining gaps: bright
+saturated green/blue still present, limited fog/gouache, character
+identity varies between clips, proportions still chibi. Batch 2 therefore
+uses even stronger muted fog-grey / matte-gouache / elongated prompts,
+a fixed character description repeated verbatim in every prompt, and
+negatives naming bright/saturated/blue/chibi failure modes.
+
 Examples:
   python3 scripts/generate_teacher_dataset.py            # dry-run plan
   python3 scripts/generate_teacher_dataset.py --count 20 # dry-run plan
-  python3 scripts/generate_teacher_dataset.py --run      # Kaggle GPU only
+  # Batch 2 (continues numbering/shot cycle after round 1):
+  python3 scripts/generate_teacher_dataset.py --count 20 \
+      --start-index 21 --seed-base 2000 \
+      --output-dir /kaggle/working/dataset_round2 --run
 """
 
 from __future__ import annotations
@@ -57,29 +68,36 @@ RIGHTS = "teacher-generated-original"
 # elongate the character. Trigger word first, always.
 STYLE_CORE = (
     "inkfinity_anim style, vertical 9:16 painterly stop-motion storybook "
-    "animation, 2.5D clay-puppet miniature diorama, rough matte gouache "
-    "paint texture with visible dry brushstrokes and pigment grain, "
-    "hand-painted wobbly edges, no hard outlines, heavily muted "
-    "desaturated palette of dull moss green, olive, fog grey, charcoal "
-    "and pale cream, one mustard-ochre accent only, grey-white overcast "
-    "sky, thick atmospheric fog and haze, diffuse overcast lighting, "
-    "soft shadows, shallow depth of field, blurred foreground, "
-    "melancholic European folk-tale mood, original tall lanky character "
-    "with elongated proportions, long thin limbs, long pale face and "
-    "nose, huge dark glossy eyes with droopy eyelids, tiny mouth, spiky "
-    "black sculpted hair, muted olive-brown robe, mustard-ochre scarf, "
-    "simplified rolling hills, round stylized trees, dry-stone walls, "
-    "grey gothic castle lost in fog, cinematic scale contrast, smooth "
-    "filmic motion with slight stop-motion texture boil, consistent "
-    "character identity and object scale"
+    "animation, 2.5D clay-puppet miniature diorama, coarse rough matte "
+    "gouache paint texture, visible dry brushstrokes, pigment grain and "
+    "uneven hand-painted surface everywhere, hand-painted wobbly edges, "
+    "no hard outlines, almost monochrome heavily muted desaturated "
+    "fog-grey palette, dull grey-green and olive only, grass dull "
+    "olive-grey never bright green, plain fog grey-white overcast sky "
+    "with no blue anywhere in the frame, thick atmospheric fog and haze "
+    "covering half the frame, distant hills fading into grey fog, "
+    "diffuse overcast lighting, soft shadows, shallow depth of field, "
+    "blurred foreground, melancholic European folk-tale mood, the same "
+    "original character in every clip: tall lanky adult with elongated "
+    "proportions, small head on a long thin body, long thin limbs, long "
+    "pale face and long nose, huge dark glossy eyes with droopy "
+    "eyelids, tiny mouth, spiky black sculpted hair, muted olive-brown "
+    "robe, mustard-ochre scarf, simplified rolling hills, round "
+    "stylized trees, dry-stone walls, grey gothic castle lost in fog, "
+    "cinematic scale contrast, smooth filmic motion with slight "
+    "stop-motion texture boil, identical character identity, face, "
+    "hair, robe and scarf in every frame, consistent object scale"
 )
 
 NEGATIVE_PROMPT = (
     "anime, Pixar, glossy 3D render, photorealistic, live action, clean "
-    "vector illustration, hard ink outlines, bright saturated colors, "
-    "vivid green grass, clear blue sky, sunny daylight, smooth polished "
-    "3D clay, glossy plastic surface, chibi, round head, cute baby "
-    "proportions, short stubby body, modern clothing, text, subtitles, "
+    "vector illustration, hard ink outlines, bright colors, saturated "
+    "colors, vivid green, emerald grass, lush green hills, blue sky, "
+    "blue anywhere, turquoise, sunny daylight, cheerful colors, smooth "
+    "polished 3D clay, glossy plastic surface, clean CGI render, chibi, "
+    "round head, big head, cute baby face, baby proportions, short "
+    "stubby body, short legs, different character, changing face, "
+    "changing hair, changing clothes, modern clothing, text, subtitles, "
     "watermark, logo, extra fingers, distorted faces, melted crowd "
     "faces, changing character design, changing object size, flicker, "
     "morphing anatomy"
@@ -147,12 +165,21 @@ VARIATIONS = [
 ]
 
 
-def clip_plan(count: int, seed_base: int) -> list[dict]:
-    """Deterministic plan: cycle the 9 shot types, vary seed/setting."""
+def clip_plan(count: int, seed_base: int,
+              start_index: int = 1) -> list[dict]:
+    """Deterministic plan: cycle the 9 shot types, vary seed/setting.
+
+    start_index continues global numbering for later batches (batch 2:
+    --start-index 21), so file names, shot-type cycle and variations
+    continue where round 1 stopped instead of repeating clip_0001.
+    """
+    if start_index < 1:
+        raise ValueError("start_index must be >= 1")
     plan = []
     for i in range(count):
-        slug, subject, setting, camera = SHOT_TYPES[i % len(SHOT_TYPES)]
-        variation = VARIATIONS[(i // len(SHOT_TYPES)) % len(VARIATIONS)]
+        g = start_index - 1 + i  # global zero-based position
+        slug, subject, setting, camera = SHOT_TYPES[g % len(SHOT_TYPES)]
+        variation = VARIATIONS[(g // len(SHOT_TYPES)) % len(VARIATIONS)]
         prompt = (f"{STYLE_CORE}, {subject}, {setting}, {camera}, "
                   f"{variation}")
         caption = (
@@ -165,8 +192,8 @@ def clip_plan(count: int, seed_base: int) -> list[dict]:
             "character, consistent character identity"
         )
         plan.append({
-            "index": i + 1,
-            "file": f"clip_{i + 1:04d}_{slug}.mp4",
+            "index": start_index + i,
+            "file": f"clip_{start_index + i:04d}_{slug}.mp4",
             "shot_type": slug,
             "prompt": prompt,
             "negative_prompt": NEGATIVE_PROMPT,
@@ -204,7 +231,7 @@ def heartbeat(label: str, interval: float = 2.0):
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(
-        description="Dataset round-1 FastWan teacher clips "
+        description="FastWan teacher dataset clips, batch 1/2+ "
                     "(dry-run unless --run).",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
@@ -213,6 +240,10 @@ def parse_args() -> argparse.Namespace:
                         "this flag: dry-run, writes/downloads nothing.")
     p.add_argument("--count", type=int, default=20,
                    help="number of teacher clips to plan/generate")
+    p.add_argument("--start-index", type=int, default=1,
+                   help="global clip number of first clip in this "
+                        "batch (batch 2 after 20 round-1 clips: 21); "
+                        "continues file names and shot-type cycle")
     p.add_argument("--output-dir", type=Path,
                    default=Path("/kaggle/working/dataset_round1"),
                    help="dataset root; clips go in <output-dir>/clips")
@@ -237,9 +268,11 @@ def parse_args() -> argparse.Namespace:
 def print_plan(args: argparse.Namespace, plan: list[dict]) -> None:
     clips_dir = args.output_dir / "clips"
     print("=" * 64)
-    print("TEACHER DATASET ROUND 1" + ("" if args.run else " (DRY-RUN)"))
+    print("TEACHER DATASET BATCH" + ("" if args.run else " (DRY-RUN)"))
     print("=" * 64)
     print(f"Model:      {MODEL_REPO} (Apache-2.0, teacher only)")
+    print(f"Start:      clip_{args.start_index:04d} "
+          f"(seed-base {args.seed_base})")
     print(f"Clips:      {len(plan)} x {args.width}x{args.height}, "
           f"{args.frames} frames @ {args.fps}fps "
           f"(~{args.frames / args.fps:.1f}s each)")
@@ -315,7 +348,9 @@ def write_metadata(args: argparse.Namespace, plan: list[dict]) -> None:
                 item["caption"] + "\n", encoding="utf-8")
 
     manifest = {
-        "dataset": "dataset_round1",
+        "dataset": args.output_dir.name,
+        "start_index": args.start_index,
+        "seed_base": args.seed_base,
         "model": MODEL_REPO,
         "rights": RIGHTS,
         "style": "inkfinity_anim single locked style "
@@ -370,8 +405,9 @@ def run_generation(args: argparse.Namespace, plan: list[dict]) -> None:
           f"{len(todo)} to generate.", flush=True)
     write_metadata(args, plan)
     if not todo:
-        print("Nothing to generate. Validate with "
-              "scripts/validate_dataset.py --strict.", flush=True)
+        print("Nothing to generate. Validate with: python3 "
+              "scripts/validate_dataset.py --dataset "
+              f"{args.output_dir} --strict", flush=True)
         return
 
     from diffusers import WanPipeline
@@ -408,21 +444,26 @@ def run_generation(args: argparse.Namespace, plan: list[dict]) -> None:
         # leaves accurate resume state.
         write_metadata(args, plan)
 
-    print(f"Dataset round 1 done: {len(todo)} generated, {skipped} "
+    print(f"Dataset batch done: {len(todo)} generated, {skipped} "
           f"skipped, {(time.time() - t0) / 60:.1f} min generation. "
-          "Next: score/filter clips, validate_dataset.py --strict, "
-          "then LoRA round 1. Stop the session; idle GPU burns quota.",
-          flush=True)
+          "Next: score/filter clips, then validate precisely: python3 "
+          "scripts/validate_dataset.py --dataset "
+          f"{args.output_dir} --strict"
+          "  (--dataset is required; omitting it was the Version 5 "
+          "validation failure). Then LoRA round 1. Stop the session; "
+          "idle GPU burns quota.", flush=True)
 
 
 def main() -> int:
     args = parse_args()
     if args.count < 1:
         raise SystemExit("--count must be >= 1")
+    if args.start_index < 1:
+        raise SystemExit("--start-index must be >= 1")
     if args.frames not in (33, 49, 61, 81):
         print(f"WARNING: --frames {args.frames} is outside the tested "
               "sizes (33/49/61/81). Wan models prefer 4n+1 frames.")
-    plan = clip_plan(args.count, args.seed_base)
+    plan = clip_plan(args.count, args.seed_base, args.start_index)
     print_plan(args, plan)
     if args.run:
         run_generation(args, plan)

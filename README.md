@@ -149,16 +149,53 @@ fog/gouache texture, elongate the character. The dataset round-1
 teacher prompts in `scripts/generate_teacher_dataset.py` already push
 harder on all four and name the smoke failures in the negative prompt.
 
+### Dataset round 1 verified (Version 5) + batch 2 / LoRA stage
+
+Kaggle Version 5 committed dataset round 1: **20 clips, 448x832,
+49 frames**, captions/manifest/contact sheet. Contact-sheet score
+**6.5/10** — better than the 6/10 smoke, still not the target. Gaps:
+bright saturated green/blue still present, limited fog/gouache,
+character identity varies between clips, proportions still chibi.
+
+Strict validation failed **only** because the validator was called
+without its required `--dataset` argument. The precise command is:
+
+```bash
+python3 scripts/validate_dataset.py --dataset /kaggle/working/dataset_round1 --strict
+```
+
+The notebook now runs that validation itself (`RUN_VALIDATION`, and
+automatically after a dataset batch) instead of only printing it.
+
+Batch 2 support in `scripts/generate_teacher_dataset.py`:
+`--start-index 21 --seed-base 2000 --output-dir
+/kaggle/working/dataset_round2` continues clip numbering and the
+9-shot cycle, with even stronger prompts — almost-monochrome muted
+fog-grey palette, no blue anywhere, thick fog, coarse matte gouache,
+tall elongated adult proportions, the same fixed character description
+verbatim in every prompt — and negatives naming bright / saturated /
+blue / chibi / changing-identity failures.
+
+LoRA stage: `scripts/train_lora.py` (diffusers + peft, dry-run
+default, explicit `--run`). It precomputes VAE latents + text
+embeddings, frees the VAE/text encoder, trains a rank-16 (32 optional)
+LoRA on the frozen fp16 Wan transformer with gradient checkpointing,
+batch 1 + gradient accumulation, flow-matching loss, heartbeat prints,
+checkpoint/resume (keep last 3), adapter saved to
+`/kaggle/working/lora_round1`. First Kaggle run is a smoke:
+`--run --max-steps 5 --save-every 5`, prove checkpoint + `--resume
+auto`, then the real run. Exact runtime risks (diffusers signature
+drift, LoRA target names, FastWan→VACE adapter transfer) are listed in
+the script docstring and fail loudly instead of training blind.
+
 ### Next steps
 
 1. ~~Visual scoring of smoke frames~~ — done: **6/10** (see above).
    Palette/fog/gouache/proportions are the training targets.
-2. **Dataset round 1 (teacher):** `scripts/generate_teacher_dataset.py`
-   (dry-run default; `--run` on Kaggle) generates 20 FastWan clips
-   covering the 9 locked shot types into
-   `/kaggle/working/dataset_round1/clips` with `inkfinity_anim`
-   captions + manifest, heartbeat prints, resume/skip. Score/filter,
-   validator `--strict`, then LoRA round 1.
+2. ~~Dataset round 1~~ — done, Version 5, 20 clips, 6.5/10 (above).
+   Validate precisely (`--dataset ... --strict`), LoRA smoke 5 steps,
+   resume proof, LoRA round 1; batch 2 (`--start-index 21`) with
+   stronger prompts for round 2.
 3. **VACE conversion smoke** with one lawful own/licensed source clip
    (33–49 frames): proves the actual video-to-animation product path
    with depth/pose/reference control.
@@ -212,16 +249,21 @@ Done: GitHub repo created/pushed; FastWan Kaggle smoke verified
 2026-12-28 (see above).
 
 1. ~~Score the smoke frames~~ — done, 6/10; quota ~41–42 min/30h used.
-2. Generate dataset round 1 on Kaggle (notebook flags
-   `RUN_DATASET=True`, `DATASET_COUNT=20`; heartbeat cells, commit
-   version so output files persist), then validate:
-   `python3 scripts/validate_dataset.py --dataset /kaggle/working/dataset_round1 --manifest manifest.json --strict`
+2. ~~Dataset round 1~~ — Version 5 done (20 clips, 6.5/10). Validate
+   precisely — `--dataset` is required (its omission was the Version 5
+   validation failure):
+   `python3 scripts/validate_dataset.py --dataset /kaggle/working/dataset_round1 --strict`
+   Notebook: `RUN_VALIDATION=True` runs exactly this.
 3. VACE conversion smoke on one own/licensed clip, 33–49 frames,
    weights to `/tmp/models`, CPU offload + VAE tiling/slicing.
 4. Generate captions from the template:
    `python3 scripts/make_captions.py --dataset /path/to/dataset --style-file STYLE_TARGET.md`
-5. Train style LoRA round 1 via `kaggle/kaggle_train.py` safeguards;
-   confirm checkpoint save + resume on a tiny subset first.
+5. Train style LoRA round 1: `scripts/train_lora.py --run
+   --max-steps 5 --save-every 5` smoke first, prove checkpoint +
+   `--resume auto`, then raise steps (adapter ->
+   `/kaggle/working/lora_round1`). Batch 2 dataset:
+   `--start-index 21 --seed-base 2000 --output-dir
+   /kaggle/working/dataset_round2`.
 6. Evaluate with `scripts/eval_report.py`, then decide round 2 from failures.
 
 ## Package Contents
@@ -232,7 +274,7 @@ Done: GitHub repo created/pushed; FastWan Kaggle smoke verified
 - `DATASET_PLAN.md` — lawful paired-dataset strategy
 - `GITHUB_PUSH_MANIFEST.md` — exact text files to push to the GitHub repo
 - `configs/` — diffusion-pipe dataset + Wan LoRA starting configs
-- `scripts/` — pretrained smoke, teacher dataset generation, dataset validation, captions, evaluation
+- `scripts/` — pretrained smoke, teacher dataset generation (batch 1/2+), dataset validation, LoRA training, captions, evaluation
 - `kaggle/` — GitHub→Kaggle notebook + training runner with safeguards
 - `director/` — ~1B director model prompts and JSON schemas
 - `TEST_REPORT.md` — local test results for this package

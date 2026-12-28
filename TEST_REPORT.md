@@ -178,3 +178,56 @@ Quick Save had not committed the mp4 (fresh session: empty
 
 See final verification run in this update's commit message/report:
 dry-run/help/compile/notebook JSON. No GPU, no downloads locally.
+
+## Update 2026-12-28 — Dataset Round 1 Verified, Batch 2 + LoRA Stage
+
+Kaggle Version 5: dataset round 1 committed, 20 clips 448x832 49f,
+captions/manifest/contact sheet, contact-sheet score **6.5/10**. Gaps:
+bright saturated green/blue, limited fog/gouache, identity varies,
+chibi proportions. Strict validation failed only from omitting the
+required `--dataset` argument; precise command:
+`python3 scripts/validate_dataset.py --dataset /kaggle/working/dataset_round1 --strict`.
+
+### Changes
+- Notebook (13 cells): `RUN_VALIDATION` cell runs the exact validator
+  command with heartbeat; dataset cell auto-validates after generation;
+  config adds `DATASET_START_INDEX`/`DATASET_SEED_BASE` (batch 2:
+  21/2000, `/kaggle/working/dataset_round2`) and LoRA flags
+  (`RUN_LORA`, rank 16, smoke `LORA_MAX_STEPS=5`, resume).
+- `scripts/generate_teacher_dataset.py`: `--start-index` continues
+  numbering/shot cycle; stronger batch-2 prompts (almost-monochrome
+  muted fog-grey, no blue anywhere, thick fog, coarse matte gouache,
+  elongated adult proportions, fixed character description verbatim);
+  negatives add bright/saturated/blue/chibi/changing-identity;
+  validation hints print the exact `--dataset ... --strict` command;
+  manifest records dataset name/start_index/seed_base.
+- `scripts/train_lora.py` (new): diffusers+peft LoRA training, dry-run
+  default (stdlib only), explicit `--run`; caption trigger gate;
+  precompute VAE latents + text embeddings then free VAE/text encoder;
+  frozen fp16 transformer + rank 16/32 LoRA, gradient checkpointing,
+  batch 1 + grad-accum, flow-matching logit-normal loss, heartbeat,
+  checkpoint/resume keep-last-3, adapter to
+  `/kaggle/working/lora_round1`. Runtime introspection fails loudly on
+  diffusers signature/target-name drift.
+
+### Local checks (this update)
+- Batch-2 dry-run: clips 21-40, seeds 2000-2019, shot cycle continues
+  (clip_0021 = hands_round_object), stronger prompt/negative shown,
+  nothing written.
+- `train_lora.py --help` OK; dry-run on `tests/fixture` lists 3
+  captioned clips, exact validation command, rank/steps plan; no
+  torch imported, nothing downloaded.
+- Validator exact form `--dataset tests/fixture --strict` runs and
+  exits 1 only for the known duplicate fixture.
+- Notebook JSON valid, code cells compile; all Python compiles;
+  push manifest 25 files, none missing. No accounts/GPU/push.
+
+### Exact blockers before real LoRA training (Kaggle smoke must prove)
+1. diffusers Wan `encode_prompt`/VAE/transformer-forward signatures in
+   the installed Kaggle build (script introspects + fails exact).
+2. LoRA target module suffixes exist in that build (script lists real
+   names and aborts if none match).
+3. Adapter trained on FastWan transformer loads into Wan2.1-VACE-1.3B
+   for conversion; if not, retrain via `--model-dir/--model-repo`
+   against VACE weights.
+4. T4 VRAM fit + seconds/step at 448x832/49f (fallback `--frames 33`).
