@@ -55,7 +55,7 @@ The included `.gitignore` enforces these exclusions.
 1. In Kaggle, open/import `kaggle/inkfinity_video_animation.ipynb`.
 2. Enable GPU T4 x2 + Internet.
 3. Set `REPO_URL = "https://github.com/malik1214aqeel-glitch/inkfinity-video-animation.git"`.
-4. Set ONE notebook `STAGE` at a time (`lora_smoke` default; also eval/vace/package; Version 8 reran dataset during LoRA smoke). STAGE gates smoke/dataset/LoRA cells; LoRA smoke = 4 clips, 33f, checkpoint step 5, errors in `/kaggle/working/lora_error.txt`.
+4. Notebook `STAGE="combined"` default: dataset merge -> train/copy adapter -> eval -> round2 -> VACE (`Wan-AI/Wan2.1-VACE-1.3B-diffusers`) -> package, searching `/kaggle/input` + `/kaggle/working` regardless of input version. Single stages also available; STAGE gates cells (Version 8 reran dataset during LoRA smoke). torchao always force-uninstalled before peft, never reinstalled.
 5. Commit versions (Save & Run All) so output files persist; keep heartbeat prints in long cells — silent cells >4s fail Kaggle commit with `CellTimeoutError` (proven 2026-12-28).
 
-Merged style 2026-12-28: trigger `inkfinity_anim` unchanged; round-1 clay clips filtered foundation; new batches detailed 2D animal storybook. Push list 30 files (added MODEL_CARD/INFERENCE/_runtime/eval_lora/vace_convert).
+Combined/torchao/VACE-diffusers fix 2026-12-29; push list still 30 files. Merged style 2026-12-28: trigger `inkfinity_anim` unchanged; round-1 clay clips filtered foundation; new batches detailed 2D animal storybook. Push list 30 files (added MODEL_CARD/INFERENCE/_runtime/eval_lora/vace_convert).

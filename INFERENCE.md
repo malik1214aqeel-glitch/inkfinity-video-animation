@@ -9,9 +9,9 @@ out of Kaggle; stop the GPU session when done (idle burns quota).
 
 ```bash
 pip install -q "diffusers>=0.35" transformers accelerate huggingface_hub imageio imageio-ffmpeg "peft>=0.12"
-pip uninstall -y torchao   # broken Kaggle torchao crashes diffusers import; unused here
+pip uninstall -y torchao   # ALWAYS force-uninstall: clean-importing torchao still breaks peft; never reinstall
 ```
-Entrypoints also auto-uninstall a broken torchao before importing
+Entrypoints also ALWAYS force-uninstall torchao before importing
 diffusers (`scripts/_runtime.py`, disable with `--no-torchao-fix`).
 
 ## 1. Evaluate adapter (unseen prompts)
@@ -40,7 +40,12 @@ original audio once at the end.
 
 ## 3. Package
 
-Notebook `STAGE="package"` copies adapter (no base weights/checkpoints/
+Notebook `STAGE="combined"` (default) runs dataset merge ->
+train/copy adapter -> eval -> round2 -> VACE -> package in one
+commit, searching `/kaggle/input` + `/kaggle/working` regardless of
+attached input version. VACE uses `Wan-AI/Wan2.1-VACE-1.3B-diffusers`
+(official, `model_index.json`); the non-diffusers repo cannot load
+`WanVACEPipeline` and is never a fallback. `STAGE="package"` copies adapter (no base weights/checkpoints/
 latent cache), `MODEL_CARD.md`, `INFERENCE.md`, eval manifest/contact
 sheet, and VACE report/clip into `/kaggle/working/inkfinity_package`
 with `package_manifest.json`. Commit the Kaggle version so outputs

@@ -8,7 +8,7 @@ visuals only; the source video's voice and music are preserved untouched.
 
 ## Architecture
 
-- Conversion base: `Wan-AI/Wan2.1-VACE-1.3B` (Apache-2.0), video-to-video
+- Conversion base: `Wan-AI/Wan2.1-VACE-1.3B-diffusers` (Apache-2.0), video-to-video
   editing with structure/motion preserved from the source.
 - Style adapter: rank-16 LoRA (trigger `inkfinity_anim`) trained in
   repeated rounds on lawful teacher-generated/original clips in the one

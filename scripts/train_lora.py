@@ -515,7 +515,7 @@ def resume_if_requested(model, optimizer, args, torch) -> int:
 
 def train(args: argparse.Namespace, clips: list[dict]) -> None:
 
-    # torchao guard: broken Kaggle torchao crashes diffusers import;
+    # torchao guard: ALWAYS force-uninstall before diffusers/peft (clean import still breaks peft);
     # uninstall it before diffusers loads (scripts/_runtime.py).
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from _runtime import torchao_guard

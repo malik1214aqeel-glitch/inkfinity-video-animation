@@ -8,7 +8,8 @@ one short vertical clip.
 Models:
   fastwan  FastVideo/FastWan2.1-T2V-1.3B-Diffusers (Apache-2.0)
            3-step distilled Wan; text-to-video teacher/preview smoke.
-  vace     Wan-AI/Wan2.1-VACE-1.3B (Apache-2.0)
+  vace     Wan-AI/Wan2.1-VACE-1.3B-diffusers (official Diffusers repo,
+           model_index.json; non-diffusers repo cannot load pipeline)
            Video-to-video editing base; needs --input-video (own/licensed
            clip only) for a real conversion smoke.
 
@@ -46,7 +47,7 @@ from pathlib import Path
 
 MODELS = {
     "fastwan": "FastVideo/FastWan2.1-T2V-1.3B-Diffusers",
-    "vace": "Wan-AI/Wan2.1-VACE-1.3B",
+    "vace": "Wan-AI/Wan2.1-VACE-1.3B-diffusers",
 }
 
 # Default prompt = locked style target (STYLE_TARGET.md), original subject.
@@ -203,7 +204,7 @@ def enable_low_memory(pipe) -> None:
 
 def run_generation(args: argparse.Namespace) -> None:
 
-    # torchao guard: broken Kaggle torchao crashes diffusers import;
+    # torchao guard: ALWAYS force-uninstall before diffusers/peft (clean import still breaks peft);
     # uninstall it before diffusers loads (scripts/_runtime.py).
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from _runtime import torchao_guard
@@ -269,6 +270,11 @@ def run_generation(args: argparse.Namespace) -> None:
 
         source_frames = load_frames(
             args.input_video, args.width, args.height, args.frames)
+        if not (weights_dir / "model_index.json").is_file():
+            raise SystemExit(
+                f"VACE weights at {weights_dir} have no model_index.json; "
+                "use Wan-AI/Wan2.1-VACE-1.3B-diffusers, not the "
+                "non-diffusers Wan-AI/Wan2.1-VACE-1.3B repo.")
         pipe = WanVACEPipeline.from_pretrained(
             str(weights_dir), torch_dtype=torch.float16)
         enable_low_memory(pipe)  # NOT pipe.to("cuda"): OOM on T4

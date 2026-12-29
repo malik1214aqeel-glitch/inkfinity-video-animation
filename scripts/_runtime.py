@@ -1,14 +1,14 @@
 """Shared Kaggle runtime guards for Inkfinity entrypoints.
 
-torchao note: some Kaggle images ship a torchao build that diffusers
-imports opportunistically and then crashes on (version/ABI mismatch).
-We never use torchao. Before diffusers is imported in this process,
-probe torchao in a subprocess; if it is installed but unimportable,
-uninstall it (`pip uninstall -y torchao`) and continue. If it imports
-cleanly, leave it alone. Pass --no-torchao-fix to disable.
+torchao note: Kaggle torchao can import cleanly yet still be
+incompatible with peft (attach_lora version check). We never use
+torchao and never reinstall it. Before diffusers/peft is imported in
+this process, ALWAYS force `pip uninstall -y torchao` — no import
+probe, no "imports cleanly" exemption. Pass --no-torchao-fix only to
+deliberately disable this guard.
 """
 from __future__ import annotations
-import json, os, subprocess, sys, threading, time, traceback
+import json, subprocess, sys, threading, time, traceback
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -24,23 +24,23 @@ def heartbeat(label: str, interval: float = 2.0):
         print(f"[heartbeat] {label}: done in {time.time()-t0:.1f}s", flush=True)
 
 def torchao_guard(enabled: bool = True) -> str:
+    """Force-uninstall torchao before diffusers/peft import.
+
+    torchao may import cleanly and still break peft, so probing is not
+    enough: always run pip uninstall -y torchao (a no-op success when
+    absent) and never reinstall it.
+    """
     if not enabled: return "disabled (--no-torchao-fix)"
-    if os.environ.get("INKFINITY_TORCHAO_CHECKED") == "1": return "already checked"
-    probe = subprocess.run([sys.executable,"-c","import torchao; print(torchao.__version__)"],
-                           capture_output=True,text=True,timeout=120)
-    os.environ["INKFINITY_TORCHAO_CHECKED"]="1"
-    if probe.returncode == 0: return f"torchao {probe.stdout.strip()} imports cleanly; left installed"
-    if "No module named 'torchao'" in probe.stderr: return "torchao not installed"
-    print("Broken torchao detected (diffusers would crash importing it); "
-          "uninstalling: pip uninstall -y torchao", flush=True)
-    print(probe.stderr.strip().splitlines()[-1] if probe.stderr.strip() else "", flush=True)
+    print("Forcing torchao removal before diffusers/peft "
+          "(imports-cleanly torchao still breaks peft): "
+          "pip uninstall -y torchao", flush=True)
     with heartbeat("pip uninstall -y torchao"):
         r=subprocess.run([sys.executable,"-m","pip","uninstall","-y","torchao"],
                          capture_output=True,text=True,timeout=600)
     if r.returncode != 0:
         raise RuntimeError("torchao uninstall failed; run manually: "
-                           "pip uninstall -y torchao\n"+r.stderr[-2000:])
-    return "broken torchao uninstalled"
+                           "pip uninstall -y torchao\n"+(r.stderr or r.stdout)[-2000:])
+    return "torchao force-uninstalled (never reinstalled)"
 
 def write_traceback(error_file: Path, extra: Path|None=None) -> str:
     tb=traceback.format_exc()

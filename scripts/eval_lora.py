@@ -6,7 +6,8 @@ loads adapter (default /kaggle/working/lora_round1), generates one clip
 per unseen prompt, writes clips + contact_sheet.jpg + eval_manifest.json
 (score fields left null: score by eye vs STYLE_TARGET.md, never invent).
 Optional --base-too generates same prompts without adapter for A/B.
-torchao: broken Kaggle torchao is uninstalled before diffusers import
+torchao: ALWAYS force-uninstalled before diffusers/peft import, even
+if it imports cleanly (peft incompatibility); never reinstalled
 (see scripts/_runtime.py); --no-torchao-fix disables.
 Examples:
   python3 scripts/eval_lora.py                 # dry-run plan

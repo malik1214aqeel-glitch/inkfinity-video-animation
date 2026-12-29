@@ -41,7 +41,7 @@ Why this is fast:
 
 | Model | Hugging Face ID | License | Role in this project | Decision |
 | --- | --- | --- | --- | --- |
-| Wan2.1-VACE-1.3B | `Wan-AI/Wan2.1-VACE-1.3B` | Apache-2.0 | **Conversion base.** Video-to-video editing, reference-to-video, depth/pose control, 480p, 81 frames. Fits T4 16GB class. | **USE — main base** |
+| Wan2.1-VACE-1.3B (Diffusers) | `Wan-AI/Wan2.1-VACE-1.3B-diffusers` | Apache-2.0 | **Conversion base.** Official Diffusers-format repo with `model_index.json`; video-to-video editing, reference-to-video, depth/pose control, 480p, 81 frames. Fits T4 16GB class. Non-diffusers `Wan-AI/Wan2.1-VACE-1.3B` has no `model_index.json`, cannot load `WanVACEPipeline`, never a fallback. | **USE — main base** |
 | FastWan2.1-T2V-1.3B | `FastVideo/FastWan2.1-T2V-1.3B-Diffusers` | Apache-2.0 | **Teacher + previews.** 3-step distilled Wan; fast style clips for dataset pairs and iteration. ~57s per 61-frame 448x832 clip on Kaggle T4 (model card). | **USE — teacher/preview** |
 | Softbox-1.3B LoRA | `saideep77811/Softbox-1.3B` | Apache-2.0 | Bright clean 3D-animation LoRA for Wan2.1 1.3B. **Not the target style.** Useful only to smoke-test LoRA loading/inference plumbing on T4. | **BENCHMARK ONLY** |
 | Wan2.1 anime LoRA | `anyze/wan2.1-anime-lora` | CC BY-NC 4.0 | Anime style; non-commercial license. | **AVOID — cannot sell output/model** |

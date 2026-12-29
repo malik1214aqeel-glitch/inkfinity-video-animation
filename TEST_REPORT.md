@@ -71,7 +71,7 @@ to Kaggle. Package updated; still no weights downloaded, no GPU used locally.
 
 ### Added
 - `PRETRAINED_MODELS.md` — candidate table with exact Hugging Face IDs,
-  licenses, use/avoid decisions: Wan2.1-VACE-1.3B conversion base +
+  licenses, use/avoid decisions: Wan2.1-VACE-1.3B-diffusers conversion base +
   FastWan2.1 teacher/preview + small style LoRA + 1B director. CC BY-NC anime
   LoRA avoided; LTX claymation LoRA marked verify-before-use; Softbox-1.3B
   benchmark-only.
@@ -294,3 +294,31 @@ Sir correction: both reels same style family. Target merged: matte gouache minia
   16 cells compile; STAGE sim eval/vace/package gates exclusive
   (dataset/LoRA off); manifest/paths 30 files all exist. No
   accounts/GPU/push.
+
+## Update 2026-12-29 — Combined Stage / torchao / VACE-Diffusers Fix
+
+- `_runtime.torchao_guard`: ALWAYS force `pip uninstall -y torchao`
+  before diffusers/peft import, even when torchao imports cleanly
+  (clean import still breaks peft attach_lora); no probe exemption,
+  never reinstalled. Notebook install cell uninstalls after pip
+  install. Mock test PASS: exactly one uninstall call, no probe.
+- Notebook `STAGE="combined"` default (18 cells), one commit exact
+  order: dataset merge -> train/copy adapter -> eval -> round2 ->
+  VACE -> package. Merge/adapter search `/kaggle/input` +
+  `/kaggle/working` regardless of attached input version; merge
+  dedupes by SHA-256, rebuilds captions.csv/manifest, strict
+  validates; adapter copied from any version or round1 trained
+  before eval; round2 resumes round1 checkpoint when present;
+  VACE source falls back to attached source/preview/merged clip;
+  package prefers round2 adapter.
+- VACE base: official `Wan-AI/Wan2.1-VACE-1.3B-diffusers`
+  (`model_index.json`) in vace_convert/pretrained_smoke/notebook/docs.
+  Non-diffusers `Wan-AI/Wan2.1-VACE-1.3B` has no model_index.json;
+  scripts raise exact error if missing, never fall back to it.
+- Local tests PASS: compileall scripts+kaggle; --help OK
+  eval/vace/train/smoke/dataset; eval+vace+train-smoke dry-runs
+  (vace dry-run shows diffusers repo); notebook 18 cells compile,
+  combined markers in order cells 12-16, config sim combined flags;
+  merge simulation across two fake input versions deduped 3->2
+  clips, strict validation passed, adapter copied from input.
+  Push list still 30 files. No accounts/GPU/push.

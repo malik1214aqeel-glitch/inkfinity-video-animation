@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert source video -> inkfinity_anim animation (Wan2.1-VACE-1.3B).
+"""Convert source video -> inkfinity_anim animation (Wan2.1-VACE-1.3B diffusers).
 
 Visuals ONLY: original voice/music is preserved untouched by muxing the
 source audio stream back with ffmpeg (-c:a copy, trimmed to output).
@@ -9,7 +9,12 @@ Adapter: loaded onto VACE transformer if compatible; exact incompatibility
 is written to vace_report.json (+traceback file) and, unless
 --adapter-required, conversion continues on base VACE clearly labelled.
 If incompatible, retrain train_lora.py against VACE weights.
-torchao: broken Kaggle torchao uninstalled before diffusers import
+Base repo: Wan-AI/Wan2.1-VACE-1.3B-diffusers (official Diffusers-format
+repo with model_index.json). The non-diffusers Wan-AI/Wan2.1-VACE-1.3B
+repo has no model_index.json and cannot load WanVACEPipeline; it is
+never used as a fallback.
+torchao: ALWAYS force-uninstalled before diffusers/peft import, even
+if it imports cleanly (peft incompatibility); never reinstalled
 (scripts/_runtime.py); --no-torchao-fix disables.
 Examples:
   python3 scripts/vace_convert.py --input-video /kaggle/working/source.mp4
@@ -23,7 +28,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from _runtime import adapter_info, download_weights, enable_low_memory, heartbeat, load_adapter, torchao_guard, write_traceback
 from eval_lora import NEGATIVE, STYLE
 
-REPO="Wan-AI/Wan2.1-VACE-1.3B"  # Apache-2.0
+REPO="Wan-AI/Wan2.1-VACE-1.3B-diffusers"  # official, model_index.json, Apache-2.0
 DEFAULT_PROMPT=STYLE+"convert this video into the same animation style, preserve motion, camera, identity, clothes and background layout"
 
 def parse_args():
@@ -38,6 +43,7 @@ def parse_args():
     p.add_argument("--adapter-required",action="store_true",
                    help="fail if adapter incompatible (default: report exact + base fallback)")
     p.add_argument("--download-dir",type=Path,default=Path("/tmp/models"))
+    p.add_argument("--model-repo",default=REPO,help="Diffusers-format VACE repo (must contain model_index.json)")
     p.add_argument("--prompt",default=DEFAULT_PROMPT); p.add_argument("--negative-prompt",default=NEGATIVE)
     p.add_argument("--width",type=int,default=448); p.add_argument("--height",type=int,default=832)
     p.add_argument("--frames",type=int,default=49,help="chunk frames (33/49/81)")
@@ -87,9 +93,16 @@ def run(args):
         "diffusers build has no WanVACEPipeline; pip install -U 'diffusers>=0.35'") from exc
     from diffusers.utils import export_to_video
     args.output.parent.mkdir(parents=True,exist_ok=True)
-    report={"base_repo":REPO,"input":str(args.input_video),"output":str(args.output),
+    report={"base_repo":args.model_repo,"input":str(args.input_video),"output":str(args.output),
             "input_probe":probe(args.input_video),"visuals_only":True}
-    weights=download_weights(REPO,args.download_dir)
+    weights=download_weights(args.model_repo,args.download_dir)
+    if not (weights/"model_index.json").is_file():
+        raise RuntimeError(
+            f"VACE weights at {weights} from {args.model_repo} have no "
+            "model_index.json, so WanVACEPipeline cannot load them. "
+            "Use the official Diffusers-format repo "
+            "Wan-AI/Wan2.1-VACE-1.3B-diffusers. No fallback to the "
+            "non-diffusers Wan-AI/Wan2.1-VACE-1.3B repo.")
     with heartbeat("load WanVACEPipeline"):
         pipe=WanVACEPipeline.from_pretrained(str(weights),torch_dtype=torch.float16)
     if args.no_adapter: report["adapter"]={"loaded":False,"reason":"--no-adapter"}
@@ -123,7 +136,7 @@ def run(args):
 
 def main():
     args=parse_args()
-    print(f"VACE plan: {args.input_video} -> {args.output}\nAdapter: "
+    print(f"VACE plan: {args.input_video} -> {args.output}\nBase repo: {args.model_repo} (model_index.json required)\nAdapter: "
           f"{'none' if args.no_adapter else args.adapter} (required={args.adapter_required})\n"
           f"{args.width}x{args.height} {args.frames}f @{args.fps}fps steps={args.steps}; "
           "visuals only, original audio copied untouched.")

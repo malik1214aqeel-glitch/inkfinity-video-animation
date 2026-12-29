@@ -297,14 +297,21 @@ a LoRA smoke.
 - `scripts/eval_lora.py`: FastWan + adapter on 6 held-out unseen
   prompts, clips + contact sheet + manifest (scores null until scored
   by eye), optional `--base-too` A/B.
-- `scripts/vace_convert.py`: Wan2.1-VACE-1.3B conversion, adapter
+- `scripts/vace_convert.py`: Wan2.1-VACE-1.3B-diffusers conversion, adapter
   loaded if compatible else exact error in `vace_report.json`
   (`--adapter-required` to fail instead of base fallback). Visuals
   only; original audio copied untouched via ffmpeg `-c:a copy`.
 - `scripts/_runtime.py`: heartbeat, traceback files, low-memory load,
-  adapter loading, and torchao guard — a broken Kaggle torchao is
-  uninstalled (`pip uninstall -y torchao`) before diffusers import in
-  every entrypoint; notebook install cell does the same.
-- Notebook stages now: `lora_smoke|smoke|dataset|validate|lora|eval|
-  vace|package|idle` (16 cells, STAGE-gated). `package` assembles
-  adapter + `MODEL_CARD.md` + `INFERENCE.md` + eval/VACE evidence.
+  adapter loading, and torchao guard — torchao is ALWAYS force-uninstalled
+  (`pip uninstall -y torchao`) before diffusers/peft import in every
+  entrypoint — even when it imports cleanly, because it still breaks
+  peft — and never reinstalled; notebook install cell uninstalls
+  after pip install for the same reason.
+- Notebook stages: `combined` (default) `|lora_smoke|smoke|dataset|
+  validate|lora|eval|vace|package|idle` (18 cells, STAGE-gated).
+  Combined runs one commit in exact order: dataset merge (searches
+  `/kaggle/input` + `/kaggle/working` regardless of attached input
+  version, dedupe + strict validate) -> train/copy adapter -> eval
+  -> round2 -> VACE -> package. VACE base is the official Diffusers
+  repo `Wan-AI/Wan2.1-VACE-1.3B-diffusers` (`model_index.json`);
+  the non-diffusers repo has none and is never a fallback.
