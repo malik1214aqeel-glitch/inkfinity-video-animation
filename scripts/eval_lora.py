@@ -18,7 +18,7 @@ from __future__ import annotations
 import argparse, json, sys, time
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from _runtime import contact_sheet, download_weights, enable_low_memory, heartbeat, load_adapter, torchao_guard, write_traceback
+from _runtime import contact_sheet, download_weights, enable_low_memory, heartbeat, load_adapter, ensure_ftfy, torchao_guard, write_traceback
 
 REPO="FastVideo/FastWan2.1-T2V-1.3B-Diffusers"  # Apache-2.0
 STYLE=("inkfinity_anim style, vertical 9:16 painterly storybook animation, detailed 2D "
@@ -77,6 +77,7 @@ def generate(pipe,args,prompt,seed):
 
 def run(args,prompts):
     print("torchao:",torchao_guard(not args.no_torchao_fix),flush=True)
+    print("ftfy:",ensure_ftfy(),flush=True)
     import torch
     if not torch.cuda.is_available(): raise RuntimeError("CUDA unavailable; enable Kaggle GPU T4 x2")
     from diffusers import WanPipeline

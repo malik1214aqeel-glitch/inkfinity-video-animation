@@ -8,7 +8,7 @@ out of Kaggle; stop the GPU session when done (idle burns quota).
 ## Setup (once per session)
 
 ```bash
-pip install -q "diffusers>=0.35" transformers accelerate huggingface_hub imageio imageio-ffmpeg "peft>=0.12"
+pip install -q "diffusers>=0.35" transformers accelerate huggingface_hub imageio imageio-ffmpeg "peft>=0.12" ftfy
 pip uninstall -y torchao   # ALWAYS force-uninstall: clean-importing torchao still breaks peft; never reinstall
 ```
 Entrypoints also ALWAYS force-uninstall torchao before importing

@@ -518,8 +518,9 @@ def train(args: argparse.Namespace, clips: list[dict]) -> None:
     # torchao guard: ALWAYS force-uninstall before diffusers/peft (clean import still breaks peft);
     # uninstall it before diffusers loads (scripts/_runtime.py).
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from _runtime import torchao_guard
+    from _runtime import ensure_ftfy, torchao_guard
     print("torchao:", torchao_guard(), flush=True)
+    print("ftfy:",ensure_ftfy(),flush=True)
     try:
         import torch
     except ImportError as exc:

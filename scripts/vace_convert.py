@@ -25,7 +25,7 @@ from __future__ import annotations
 import argparse, json, shutil, subprocess, sys, time
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from _runtime import adapter_info, download_weights, enable_low_memory, heartbeat, load_adapter, torchao_guard, write_traceback
+from _runtime import adapter_info, download_weights, enable_low_memory, heartbeat, load_adapter, ensure_ftfy, torchao_guard, write_traceback
 from eval_lora import NEGATIVE, STYLE
 
 REPO="Wan-AI/Wan2.1-VACE-1.3B-diffusers"  # official, model_index.json, Apache-2.0
@@ -85,6 +85,7 @@ def mux_original_audio(visual: Path, source: Path, output: Path, duration: float
 
 def run(args):
     print("torchao:",torchao_guard(not args.no_torchao_fix),flush=True)
+    print("ftfy:",ensure_ftfy(),flush=True)
     if not args.input_video.exists(): raise FileNotFoundError(f"source video missing: {args.input_video}")
     import torch
     if not torch.cuda.is_available(): raise RuntimeError("CUDA unavailable; enable Kaggle GPU T4 x2")
